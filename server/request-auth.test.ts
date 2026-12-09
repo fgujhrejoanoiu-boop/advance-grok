@@ -136,6 +136,7 @@ describe("scopes", () => {
       ["GET", "/api/bots/bot-1/data/cards/c_12/image"],
     ] as const) expect(requiredScope(method, path), `${method} ${path}`).toBe("client");
     for (const [method, path] of [
+      ["POST", "/api/bots/bot-1/data/import"],
       ["POST", "/api/bots/bot-1/data/run"],
       ["POST", "/api/bots/bot-1/data/cancel"],
       ["POST", "/api/bots/bot-1/data/export"],

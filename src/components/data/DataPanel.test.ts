@@ -130,6 +130,24 @@ afterEach(async () => {
 });
 
 describe("DataPanel", () => {
+  it("hands an open-ended analyst question to this bot and thread with the selected table's preview", async () => {
+    const preview = card("c_1", { sql: 'SELECT * FROM "sales"' });
+    fixture.sheets.pepper = sheet([preview]);
+    fixture.tables.pepper = [{ name: "sales", columns: [{ name: "Amount", type: "DOUBLE" }], rowCount: 3 }];
+    render();
+    click("Business analyst");
+    const input = host.querySelector<HTMLInputElement>('input[aria-label="Ask a question about this table"]')!;
+    const question = "Which customers should we pay attention to next quarter?";
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, question);
+    flushSync(() => input.dispatchEvent(new Event("input", { bubbles: true })));
+    click("Ask");
+    await settle();
+    expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({
+      type: "send", botId: bot.id, threadId: bot.threadId, text: question, dataContext: { cardId: "c_1" },
+    }));
+    expect(host.textContent).toContain("Sent to your bot");
+  });
+
   it("shares only the mounted selection and its unsaved draft with chat", async () => {
     fixture.sheets.pepper = sheet([card("old", {}), card("orders", {})]);
     render();

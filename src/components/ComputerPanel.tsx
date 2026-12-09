@@ -1279,7 +1279,7 @@ export function ComputerPanel({
       ) : panelView === "data" ? (
         <div {...tabPanelProps("data")} className={cn("flex min-h-0 flex-1 flex-col overflow-hidden", TAB_PANEL_FOCUS)}>
           <Suspense fallback={<div className="flex flex-1 items-center justify-center text-[13px] text-ink-secondary" role="status">{t("data.loading")}</div>}>
-            <DataPanel key={bot.id} bot={bot} requestedCard={dataRequest} />
+            <DataPanel key={bot.id} bot={bot} requestedCard={dataRequest} initiallyOpenAnalyst={!advanced && !dataRequest} />
           </Suspense>
         </div>
       ) : panelView === "files" ? (
@@ -1743,7 +1743,7 @@ export function ComputerPanel({
               onAutoStart={() => dispatch({ type: "updateBot", botId: bot.id, patch: { autoStartVps: !bot.autoStartVps } })} />}
           </div>
         )}
-        {!advanced && <SimplePanelLinks views={panelTabs.filter((view) => view === "browser" || view === "files" || view === "android")} onChoose={chooseTab} />}
+        {!advanced && <SimplePanelLinks views={panelTabs.filter((view) => view !== "computer" && view !== "routines")} onChoose={chooseTab} />}
       </div>
       )}
 

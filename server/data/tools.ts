@@ -462,7 +462,7 @@ const DATABASE_TABLES_MAX = 25;
 export interface LoadedTable { name: string; rowCount: number; columns: DataColumn[]; source: string }
 export interface LoadOutput { tables: LoadedTable[]; warnings: string[]; elapsedMs: number }
 
-export async function loadData(ctx: DataContext, input: LoadInput): Promise<LoadOutput> {
+export async function loadData(ctx: DataContext, input: LoadInput, uploadedFile?: Pick<DataSource, "source" | "kind">): Promise<LoadOutput> {
   const started = Date.now();
   const plans = planLoad(input, ctx.cwd);
   const replace = input.replace !== false;
@@ -504,7 +504,7 @@ export async function loadData(ctx: DataContext, input: LoadInput): Promise<Load
   for (const plan of plans) {
     warnings.push(...plan.warnings);
     if (plan.reader) {
-      await create(unique(plan.stem), plan.reader, plan, recordedOptions(plan));
+      await create(unique(plan.stem), plan.reader, uploadedFile ? { ...plan, ...uploadedFile } : plan, recordedOptions(plan));
       continue;
     }
     const attach = plan.attach!;

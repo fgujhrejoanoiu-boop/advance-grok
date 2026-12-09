@@ -1,11 +1,15 @@
 // Every error is `{ error: DataError }`.
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, parse } from "node:path";
 import type { ServerResponse } from "node:http";
 import { z } from "zod";
 
+import { previewSql } from "../../shared/analyst-question.ts";
 import { DATA_LIMITS, type DataError, type DataErrorCode } from "../../shared/data-surface.ts";
 import { PASS, type RouteContext, type RouteHandler } from "../routes/table.ts";
 import type { DataSheetRegistry } from "./sheet.ts";
-import { cancelCardRun, exportData, renderCard, resultRelation, showCard, toDataError, type DataContext } from "./tools.ts";
+import { cancelCardRun, exportData, loadData, renderCard, resultRelation, showCard, toDataError, type DataContext } from "./tools.ts";
 import { DataFailure, type ChartCompiler, type ChartRenderer, type DataEngine, type VegaLiteValidator } from "./types.ts";
 
 export interface DataRouteDeps {
@@ -57,6 +61,10 @@ const runBody = z.object({
   vegaLite: z.record(z.string(), z.unknown()).optional(),
   live: z.boolean().optional(),
 }).strict();
+const importBody = z.object({
+  filename: z.string().min(1).max(240).regex(/^[^/\\\p{Cc}]+\.(csv|xlsx)$/iu),
+  csv: z.string().min(1).max(DATA_LIMITS.importBytesMax),
+}).strict();
 const cancelBody = z.object({ cardId }).strict();
 const cardPatch = z.object({ title: z.string().min(1).max(200).optional(), pinned: z.boolean().optional() }).strict();
 const exportBody = z.object({
@@ -80,10 +88,10 @@ export function createDataRoutes(deps: DataRouteDeps): RouteHandler {
   const invalid = (message: string): DataError => ({ code: "invalid_input", message });
 
   /** Undefined means a 400 was already sent. */
-  async function body<T>(ctx: RouteContext, schema: z.ZodType<T>): Promise<T | undefined> {
+  async function body<T>(ctx: RouteContext, schema: z.ZodType<T>, limit = 256_000): Promise<T | undefined> {
     let raw: unknown;
     try {
-      raw = await ctx.readBody(ctx.req, 256_000);
+      raw = await ctx.readBody(ctx.req, limit);
     } catch (error) {
       replyError(ctx, invalid((error as Error).message || "The request body is not JSON."));
       return undefined;
@@ -118,6 +126,29 @@ export function createDataRoutes(deps: DataRouteDeps): RouteHandler {
     try {
       if (rest === "" && method === "GET") {
         return ctx.json(res, 200, { sheet: sheet.sheet(), tables: await database.listTables() });
+      }
+      if (rest === "import" && method === "POST") {
+        const input = await body(ctx, importBody, DATA_LIMITS.importBytesMax * 2 + 1024);
+        if (!input) return;
+        if (Buffer.byteLength(input.csv) > DATA_LIMITS.importBytesMax || input.csv.includes("\0")) {
+          return replyError(ctx, invalid("Choose a text table up to 10 MiB."));
+        }
+        const directory = await mkdtemp(join(tmpdir(), "analyst-"));
+        try {
+          const source = join(directory, "upload.csv");
+          await writeFile(source, input.csv, { mode: 0o600 });
+          const kind = input.filename.toLowerCase().endsWith(".xlsx") ? "xlsx" : "csv";
+          const { tables } = await loadData(context, { source, name: parse(input.filename).name, replace: false,
+            options: { header: true, delimiter: "," } }, { source: input.filename, kind });
+          const table = tables[0]!;
+          const result = await showCard(context, { title: input.filename, sql: previewSql(table), kind: "table" });
+          return ctx.json(res, 200, { table: table.name, cardId: result.id });
+        } catch (error) {
+          if (error instanceof DataFailure) throw error;
+          return replyError(ctx, invalid("Could not read the spreadsheet. Check its headers and rows."));
+        } finally {
+          await rm(directory, { recursive: true, force: true });
+        }
       }
       if (rest === "page" && method === "POST") {
         const input = await body(ctx, pageBody);
