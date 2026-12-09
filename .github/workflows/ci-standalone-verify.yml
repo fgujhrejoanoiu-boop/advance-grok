@@ -1,0 +1,35 @@
+name: Advance Grok standalone CI
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NODE_OPTIONS: --max-old-space-size=6144
+  ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          lfs: true
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: node scripts/verify-standalone.mjs
+      - run: git lfs fsck
+      - run: docker compose -f docker-compose.local.yml config --quiet
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm exec vitest run server/team-library.test.ts server/standalone.test.ts server/team-library-pictures.test.ts server/share-github.test.ts server/daily-checkin.test.ts server/default-bot.test.ts src/lib/analytics.wire.test.ts src/lib/analytics.desktop-wire.test.ts
+      - run: node --test electron/launch-analytics.node-test.mjs electron/desktop-active.node-test.mjs
+      - run: pnpm exec vite build
