@@ -17,6 +17,7 @@ import { type AutomationActions, SET_ALL_BUSY, useAllAutomationActions } from ".
 import { AutomationPanel } from "./automations/AutomationPanel";
 import { AutomationsCalendar } from "./automations/AutomationsCalendar";
 import { LimitWarnings } from "./automations/LimitWarnings";
+import { GrowthAutopilots } from "./automations/GrowthAutopilots";
 import { NewAutomation, type SetUpKind } from "./automations/NewAutomation";
 import { groupByBot, matchesSearch } from "./automations/list-groups";
 import { FixButton, StatusMark } from "./automations/parts";
@@ -133,6 +134,9 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
         {view === "calendar" ? <AutomationsCalendar botFilter={botFilter} department={activeDepartment} selectedAutomationId={openId} onOpenAutomation={setOpenId} onOpenRoom={onOpenRoom} /> : (
           <div className="min-h-0 flex-1 overflow-y-auto">
             <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
+              {!routinesOnly && state.routinesLoadState === "ready" && !state.routinesUnreadable && <GrowthAutopilots
+                bots={schedulableBots(departmentBots.filter((bot) => !showFilter || botFilter === "all" || bot.id === botFilter), team)}
+                routines={state.routines} runs={state.routineRuns} onInspect={setOpenId} />}
               <LimitWarnings botFilter={showFilter ? botFilter : "all"} />
               {state.routinesUnreadable && <div role="alert" className="mb-4 rounded-lg bg-danger/10 p-3 text-[12px] leading-relaxed text-danger" data-routines-unreadable="">{t("routines.unreadable")}</div>}
               {all.length === 0 && !state.routinesUnreadable && state.routinesLoadState !== "loading" && state.hydrated ? (

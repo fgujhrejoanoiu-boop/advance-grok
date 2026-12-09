@@ -8,6 +8,7 @@ import { join, relative } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlOmb, type VerificationServer } from "../scripts/control-omb.ts";
+import { growthRoutine } from "../shared/growth-autopilots.ts";
 import { CONFIG_BACKUP_PREFIX } from "./config-backup.ts";
 import { FAKE_POSTIZ_KEY, startFakePostiz, type FakePostiz } from "./testing/fake-postiz.ts";
 
@@ -184,3 +185,25 @@ it("connects a person's own Postiz with an API key, refuses a wrong key or addre
   expect(readFileSync(fixture.info.logPath, "utf8")).not.toContain(FAKE_POSTIZ_KEY);
   for (const answer of answers) expect(answer).not.toContain(FAKE_POSTIZ_KEY);
 }, 120_000);
+
+it("activates a social preset with a connected account and delivers its routine turn to Postiz", async () => {
+  const bot = await newBot("Social publisher");
+  const input = growthRoutine("social", { botId: bot.id, name: "Social post scheduler", time: "09:00",
+    timeZone: "UTC", instructions: "Schedule the approved launch announcement on LinkedIn." });
+  await api("DELETE", "/api/postiz");
+  expect((await api("POST", "/api/routines", input)).status).toBe(409);
+  expect((await api("PUT", "/api/config", { postiz: { url: own.url, key: FAKE_POSTIZ_KEY } })).status).toBe(200);
+  const created = await api("POST", "/api/routines", input);
+  expect(created).toMatchObject({ status: 201, body: { routine: { growthPreset: "social", enabled: true, nextRunAt: expect.any(Number) } } });
+  expect((await api("POST", "/api/routines", input)).status).toBe(409);
+  const path = `/api/routines/${created.body.routine.id}`;
+  const scheduled = { socialPost: [{ ...draft.socialPost[0], type: "schedule" }] };
+  writeFileSync(toolCalls(), JSON.stringify([{ server: "postiz", name: "schedulePostTool", input: scheduled }]));
+  expect((await api("POST", path + "/run")).status).toBe(201);
+  await expect.poll(() => own.calls, { timeout: 40_000 }).toContainEqual({ name: "schedulePostTool", arguments: scheduled, authorization: `Bearer ${FAKE_POSTIZ_KEY}` });
+  expect(await api("PATCH", path, { enabled: false })).toMatchObject({ status: 200, body: { routine: { enabled: false, nextRunAt: null } } });
+  expect(await api("PATCH", path, { enabled: true })).toMatchObject({ status: 200, body: { routine: { enabled: true, nextRunAt: expect.any(Number) } } });
+  await api("PATCH", path, { enabled: false });
+  await api("DELETE", "/api/postiz");
+  expect((await api("PATCH", path, { enabled: true })).status).toBe(409);
+}, 90_000);

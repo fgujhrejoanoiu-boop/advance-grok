@@ -12356,7 +12356,7 @@ ROUTES.push(
       if (ownerStartedRoutineRuns.size >= 2_000) ownerStartedRoutineRuns.delete(ownerStartedRoutineRuns.values().next().value!);
       ownerStartedRoutineRuns.add(runId);
     },
-  }),
+  }, { store, emailService, managedPolicy, postiz, postizEntry: () => cfg.mcpServers?.postiz, teamConnections }),
   createBotSoulHistoryRoutes({
     store,
     visibleFor: (auth) => visibleTo(viewerFor(auth)),

@@ -1,3 +1,4 @@
+import { isGrowthPreset } from "../packages/phone-protocol/src/growth-preset.ts";
 // A routine as a person, a bot or an import asked for it, checked and cleaned before RoutineManager keeps it.
 import { approvalModeFor, type ApprovalMode } from "../shared/approval-mode.ts";
 import { runsOnce } from "../shared/limit-reset.ts";
@@ -69,12 +70,18 @@ export function routineRunModel(routine: Pick<Routine, "id" | "botId" | "modelSe
   return own && !checks.givesWay(own, bot.modelSelection) ? own : undefined;
 }
 
-export function sanitizeInput(input: RoutineInput, after: number): Omit<Routine, "id" | "createdAt" | "updatedAt" | "nextRunAt"> {
+export function sanitizeInput(input: RoutineInput, after: number, existing: readonly Routine[] = [], editingId?: string): Omit<Routine, "id" | "createdAt" | "updatedAt" | "nextRunAt"> {
   const name = String(input.name ?? "").trim().slice(0, 80);
   const prompt = String(input.prompt ?? "").trim().slice(0, 20_000);
   const botId = String(input.botId ?? "").trim();
   if (!name) throw new Error("Give the routine a name");
   if (!prompt) throw new Error("Tell the bot what to do");
+  if (input.growthPreset !== undefined) {
+    if (!isGrowthPreset(input.growthPreset)) throw Object.assign(new Error("Choose a known autopilot template."), { status: 400 });
+    if (existing.some((routine) => routine.id !== editingId && routine.botId === botId && routine.growthPreset === input.growthPreset)) {
+      throw Object.assign(new Error("This bot already has that autopilot. Open the existing routine to change it."), { status: 409 });
+    }
+  }
   if (!botId) throw new Error("Choose a bot");
   const target = input.target ?? "bot";
   if (target !== "bot" && target !== "room-goal") throw new Error("Choose a valid routine target");
@@ -126,6 +133,7 @@ export function sanitizeInput(input: RoutineInput, after: number): Omit<Routine,
   if (botIds && (target !== "bot" || checks || input.deliver != null || sameConversation || schedule.type === "limit_reset")) throw userErrorThrown("serverError.routine.severalBots");
   return {
     name,
+    ...(input.growthPreset ? { growthPreset: input.growthPreset } : {}),
     prompt,
     target,
     botId,
