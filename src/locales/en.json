@@ -7952,6 +7952,7 @@
   "screenLoad.reload": "Reload",
   "analyst.title": "Business analyst",
   "analyst.drop": "Drop or choose a CSV or Excel file (first sheet)",
+  "analyst.columns": "Columns ({count})",
   "analyst.table": "Ask about",
   "analyst.question": "Ask a question about this table",
   "analyst.ask": "Ask",

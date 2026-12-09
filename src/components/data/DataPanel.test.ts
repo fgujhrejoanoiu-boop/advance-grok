@@ -130,6 +130,23 @@ afterEach(async () => {
 });
 
 describe("DataPanel", () => {
+  it("changes the preview and shows column types for a table in a named schema", async () => {
+    fixture.sheets.pepper = sheet([]);
+    fixture.tables.pepper = [
+      { name: "archive.sales", sqlName: "archive.sales", columns: [{ name: "Total", type: "DOUBLE" }], rowCount: 2 },
+      { name: "orders", columns: [], rowCount: 1 },
+    ];
+    fixture.api.mockResolvedValue({ card: card("c_2", {}) });
+    render();
+    click("Business analyst");
+    const select = host.querySelector("select")!;
+    select.value = "archive.sales";
+    flushSync(() => select.dispatchEvent(new Event("change", { bubbles: true })));
+    await settle();
+    expect(JSON.parse(runRequests()[0]![1].body).sql).toBe("SELECT * FROM archive.sales");
+    expect(host.querySelector("dl")?.textContent).toBe("TotalDOUBLE");
+  });
+
   it("hands an open-ended analyst question to this bot and thread with the selected table's preview", async () => {
     const preview = card("c_1", { sql: 'SELECT * FROM "sales"' });
     fixture.sheets.pepper = sheet([preview]);

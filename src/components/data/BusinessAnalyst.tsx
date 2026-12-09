@@ -75,6 +75,25 @@ export function BusinessAnalyst({ bot, tables, cards, onResult }: Props) {
       dispatch({ type: "loadDataSheet", botId: bot.id, onError: setError });
     });
   }
+  async function preview(source: DataTable, signal: AbortSignal) {
+    const sql = previewSql(source);
+    const saved = cards.find((card) => card.kind === "table" && card.sql === sql && card.status === "ready");
+    if (saved) return saved;
+    const { card } = await api<{ card: DataCard }>(DATA_ROUTES.run(bot.id), {
+      method: "POST", body: JSON.stringify({ sql, title: source.name }), signal,
+    });
+    if (card.error) throw new Error(card.error.message);
+    return card;
+  }
+  function selectTable(name: string) {
+    const next = tables.find((item) => item.name === name);
+    if (!next) return;
+    void perform(async (signal) => {
+      const card = await preview(next, signal);
+      setSelected(name);
+      onResult(card.id);
+    });
+  }
   function ask() {
     const text = question.trim();
     if (!text || !table) return;
@@ -88,10 +107,9 @@ export function BusinessAnalyst({ bot, tables, cards, onResult }: Props) {
         onResult(card.id);
         if (card.error) throw new Error(card.error.message);
       } else {
-        const sql = previewSql(table);
-        const preview = cards.find((card) => card.kind === "table" && card.sql === sql && card.status === "ready") ?? (await run({ sql, title: table.name })).card;
+        const source = await preview(table, signal);
         onResult(null);
-        dispatch({ type: "send", botId: bot.id, threadId: bot.threadId, text, dataContext: { cardId: preview.id },
+        dispatch({ type: "send", botId: bot.id, threadId: bot.threadId, text, dataContext: { cardId: source.id },
           onError: () => { setQuestion(text); setNotice(""); setError(t("analyst.sendFailed")); } });
         setNotice(t("analyst.sent"));
       }
@@ -108,10 +126,18 @@ export function BusinessAnalyst({ bot, tables, cards, onResult }: Props) {
       onClick={() => picker.current?.click()}>{t("analyst.drop")}</button>
     {table && <>
       <label className="flex items-center gap-2 text-ink-secondary">{t("analyst.table")}
-        <select className="min-w-0 truncate rounded-lg bg-inset p-1 text-ink" disabled={working} value={table.name} onChange={(event) => setSelected(event.target.value)}>
+        <select className="min-w-0 truncate rounded-lg bg-inset p-1 text-ink" disabled={working} value={table.name} onChange={(event) => selectTable(event.target.value)}>
           {tables.map(({ name }) => <option key={name}>{name}</option>)}
         </select>
       </label>
+      <details className="text-[12px] text-ink-secondary">
+        <summary className="cursor-pointer">{t("analyst.columns", { count: table.columns.length })}</summary>
+        <dl className="mt-1 grid max-h-24 grid-cols-[1fr_auto] gap-x-3 overflow-auto">
+          {table.columns.map((column) => <div className="contents" key={column.name}>
+            <dt className="break-all">{column.name}</dt><dd className="font-mono">{column.type}</dd>
+          </div>)}
+        </dl>
+      </details>
       <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); ask(); }}>
         <input aria-label={t("analyst.question")} placeholder={t("analyst.question")} maxLength={2000}
           className="min-w-0 flex-1 rounded-lg bg-inset px-2 text-ink" value={question} disabled={working}

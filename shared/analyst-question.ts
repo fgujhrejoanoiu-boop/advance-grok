@@ -2,7 +2,7 @@ import type { DataRunRequest, DataTable, OmbChartSpec } from "./data-surface.ts"
 
 const quote = (name: string) => '"' + name.replaceAll('"', '""') + '"';
 type TableName = Pick<DataTable, "name" | "sqlName">;
-const relation = (table: TableName) => table.sqlName && table.sqlName !== table.name ? table.sqlName : quote(table.name);
+const relation = (table: TableName) => table.sqlName && (table.sqlName !== table.name || table.name.includes(".")) ? table.sqlName : quote(table.name);
 export const previewSql = (table: TableName) => `SELECT * FROM ${relation(table)}`;
 
 const aggregates: Record<string, NonNullable<OmbChartSpec["agg"]>> = {
