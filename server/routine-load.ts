@@ -1,3 +1,4 @@
+import { isGrowthPreset } from "../packages/phone-protocol/src/growth-preset.ts";
 // Routines and runs as routines.json holds them, read back into the shapes RoutineManager works with: anything a hand
 // edit or an older version left out of range is dropped, never trusted.
 import { z } from "zod";
@@ -120,6 +121,7 @@ export function loadRoutine(routine: Routine, now: number): Routine | null {
   const target = loadTarget(routine.target);
   const loaded: Routine = {
     ...routine,
+    growthPreset: isGrowthPreset(routine.growthPreset) ? routine.growthPreset : undefined,
     schedule,
     target,
     botIds: target === "bot" ? cleanRoutineBots(routine.botId, routine.botIds) : undefined,
@@ -146,7 +148,7 @@ export function loadRoutine(routine: Routine, now: number): Routine | null {
   };
   delete loaded.failureStreak;
   delete loaded.noStartStreak;
-  return withCheckFields(withoutUndefined(loaded, ["botIds", "timeoutMinutes", "runOnStartup", "modelSelection", "installedPackage", "checkedAt", "checkTrouble", "checkTroubleCode", "wakeAt", "heldFor", "computer", "useLentComputer"]));
+  return withCheckFields(withoutUndefined(loaded, ["growthPreset", "botIds", "timeoutMinutes", "runOnStartup", "modelSelection", "installedPackage", "checkedAt", "checkTrouble", "checkTroubleCode", "wakeAt", "heldFor", "computer", "useLentComputer"]));
 }
 
 export function loadRun(run: RoutineRun): RoutineRun {

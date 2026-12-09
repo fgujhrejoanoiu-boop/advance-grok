@@ -1,3 +1,5 @@
+import { growthConnectionProblem, type GrowthConnections } from "../growth-autopilots.ts";
+import { isGrowthPreset } from "../../packages/phone-protocol/src/growth-preset.ts";
 import type { IncomingMessage } from "node:http";
 import { routineForViewer, routineRunVisible, routineVisible, type VisibleSet } from "../bot-visibility.ts";
 import { standInAmong } from "../host/stand-in-guard.ts";
@@ -51,7 +53,7 @@ export interface RoutineRouteDeps {
   recordOwnerStartedRun(runId: string): void;
 }
 
-export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
+export function createRoutineRoutes(deps: RoutineRouteDeps, connections: GrowthConnections): RouteHandler {
   return async ({ req, res, url, path, method, auth, json, readBody }: RouteContext) => {
     const visible = deps.visibleFor(auth);
     const routines = deps.routines();
@@ -68,7 +70,15 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
       const notYours = deps.teamRoutines.bodyRefusal(auth, body);
       const elsewhere = standInAmong(deps.standIns(), [(body as { botId?: unknown } | null)?.botId]);
       if (elsewhere) return { status: 409, error: elsewhere.error };
-      return hidden ? { status: 404, error: hidden } : notYours ?? routineLendRefusal(body, existing, deps.ownHomeOwner(auth), deps.routineLending() as never) ?? routineModelRefusal(body, deps.routineModelChecks, existing);
+      const refused = hidden ? { status: 404, error: hidden } : notYours ?? routineLendRefusal(body, existing, deps.ownHomeOwner(auth), deps.routineLending() as never) ?? routineModelRefusal(body, deps.routineModelChecks, existing);
+      if (refused) return refused;
+      const input = body as Partial<Routine> | null;
+      const preset = existing ? existing.growthPreset : input?.growthPreset;
+      if (isGrowthPreset(preset) && (input?.enabled ?? existing?.enabled ?? true)) {
+        const problem = growthConnectionProblem(connections, auth, preset, input?.botId ?? existing?.botId ?? "");
+        if (problem) return { status: 409, error: problem };
+      }
+      return null;
     };
     if (path === "/api/routines" && method === "POST") {
       const body = await readBody(req as IncomingMessage);

@@ -1,3 +1,4 @@
+import type { GrowthPresetStamp } from "./growth-preset.ts";
 /** Routine wire shapes: the routine and run records as they ride the REST
  * snapshot and the `routine` / `routine.run` live frames. */
 import type { LimitResetSchedule, LimitResetScheduleInput } from "./limit-reset.ts";
@@ -152,7 +153,7 @@ export type RoutineRunStatusFilter = "all" | "problems" | RoutineRunStatus;
 export type RoutineComputer = "local" | "vm" | "cloud" | "browser";
 export const ROUTINE_COMPUTERS: readonly RoutineComputer[] = ["local", "vm", "cloud", "browser"];
 
-export interface Routine {
+export interface Routine extends GrowthPresetStamp {
   id: string;
   name: string;
   prompt: string;
@@ -284,7 +285,7 @@ export interface RoutineRun {
   seenAt?: number;
 }
 
-export interface RoutineInput {
+export interface RoutineInput extends GrowthPresetStamp {
   name: string;
   prompt: string;
   target?: RoutineTarget;
