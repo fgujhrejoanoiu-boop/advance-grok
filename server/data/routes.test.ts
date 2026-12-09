@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { analystQuery } from "../../shared/analyst-question.ts";
+import { compileChart } from "./chart-compiler.ts";
 import { json, readBody } from "../harness/http.ts";
 import { dispatchRoutes } from "../routes/table.ts";
 import { FakeDataDatabase } from "../testing/fake-data-database.ts";
@@ -137,6 +139,36 @@ describe("the Data routes", () => {
     expect((await call("DELETE", "/api/bots/bot-1/data/cards/c_1")).body).toEqual({ ok: true });
     expect(database.calls.at(-1)).toMatchObject({ method: "dropResult", name: chart.body.card.result });
     expect((await call("DELETE", "/api/bots/bot-1/data/cards/c_1")).status).toBe(404);
+  });
+
+  it("imports a spreadsheet into DuckDB and answers questions as a paged table or a Vega-Lite chart", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "analyst-db-"));
+    dirs.push(dir);
+    const engine = createDataEngine({ dataDir: dir, botFolder: (id) => join(dir, id) });
+    try {
+      const { call } = await serve({ engine, compileChart });
+      const path = "/api/bots/bot-1/data";
+      const file = { filename: "Sales.xlsx", csv: "Region,Amount\nWest,12.5\nEast,10\nWest,7.5" };
+      const result = await call("POST", path + "/import", file);
+      expect(result).toMatchObject({ status: 200, body: { table: "sales" } });
+      const page = (cardId: string) => call("POST", path + "/page", { cardId, offset: 0, limit: 20 });
+      const preview = await page(result.body.cardId);
+      expect(preview.body.rows).toEqual([["West", 12.5], ["East", 10], ["West", 7.5]]);
+      const catalog = (await call("GET", path)).body;
+      expect(catalog.sheet.sources[0]).toMatchObject({ source: "Sales.xlsx", kind: "xlsx", rowCount: 3 });
+      const table = catalog.tables[0];
+      expect(table.columns.map((column: { name: string }) => column.name)).toEqual(["Region", "Amount"]);
+      const count = await call("POST", path + "/run", analystQuery("How many rows are there?", table));
+      expect((await page(count.body.card.id)).body.rows).toEqual([["3"]]);
+      const chart = await call("POST", path + "/run", analystQuery("What is the total Amount by Region?", table));
+      expect(chart.body.card).toMatchObject({ kind: "chart", status: "ready", vegaLite: { encoding: { x: {}, y: {} } } });
+      expect((await page(chart.body.card.id)).body.rows).toEqual([["West", 20], ["East", 10]]);
+      expect((await call("POST", path + "/import", file)).body.table).toBe("sales_2");
+      expect((await call("POST", path + "/import", { ...file, filename: "../sales.csv" })).status).toBe(400);
+      expect(analystQuery("Compare this quarter with last year", table)).toBeUndefined();
+    } finally {
+      await engine.closeAll();
+    }
   });
 
   it("pages column-filtered results through real DuckDB and rejects stale column names even with no text", async () => {

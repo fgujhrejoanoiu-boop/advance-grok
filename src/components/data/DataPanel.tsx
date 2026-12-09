@@ -5,6 +5,7 @@ import { api, type Bot } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { t } from "@/lib/i18n";
 import { useColorScheme } from "@/lib/color-scheme";
+import { BusinessAnalyst } from "./BusinessAnalyst";
 import { SourcesStrip } from "./SourcesStrip";
 import { DataCard, RunningStatus } from "./DataCard";
 import { DataResultFooter } from "./DataGrid";
@@ -23,11 +24,13 @@ const clampHeight = (height: number, bounds: { min: number; max: number }) => Ma
 export const LIVE_RUN_DELAY_MS = 50;
 const reason = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
 
-export function DataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: string; requestId: number } }) {
-  return <BotDataPanel key={`${bot.id}:${bot.threadId}`} bot={bot} requestedCard={requestedCard} />;
+type PanelProps = { bot: Bot; requestedCard?: { id: string; requestId: number }; initiallyOpenAnalyst?: boolean };
+
+export function DataPanel({ bot, requestedCard, initiallyOpenAnalyst }: PanelProps) {
+  return <BotDataPanel key={`${bot.id}:${bot.threadId}`} bot={bot} requestedCard={requestedCard} initiallyOpenAnalyst={initiallyOpenAnalyst} />;
 }
 
-function BotDataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: string; requestId: number } }) {
+function BotDataPanel({ bot, requestedCard, initiallyOpenAnalyst = false }: PanelProps) {
   const { sheet, connected, dataTables } = useStoreSelector((s) => ({
     sheet: s.dataSheets[bot.id],
     connected: s.connected,
@@ -41,6 +44,7 @@ function BotDataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: 
   const [selection, setSelection] = useState<{ cardId: string } | null>(() => requestedCard ? { cardId: requestedCard.id } : null);
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
+  const [analyst, setAnalyst] = useState(initiallyOpenAnalyst);
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
@@ -255,6 +259,12 @@ function BotDataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: 
 
   return (
     <div ref={panel} className="@container/data flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card text-ink fullscreen:h-full fullscreen:w-full" data-testid="data-panel">
+      <div className="shrink-0">
+        <button type="button" aria-expanded={analyst} className={control} onClick={() => setAnalyst(!analyst)}>
+          <Database size={14} aria-hidden="true" />{t("analyst.title")}<ChevronDown size={12} aria-hidden="true" />
+        </button>
+        {analyst && <BusinessAnalyst bot={bot} tables={tables} cards={cards} onResult={(id) => select(id ? { cardId: id } : null)} />}
+      </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden [container-type:size]" data-testid="data-result">
         {!sheet && !loadError && (
           <p className="flex items-center justify-center gap-2 py-10 text-[13px] text-ink-secondary" role="status">

@@ -11,6 +11,7 @@ export const DATA_LIMITS = {
   /** `data_sql` rows returned to the model by default, and at most. */
   sqlRowsDefault: 50,
   sqlRowsMax: 500,
+  importBytesMax: 10 * 1024 * 1024,
   /** Bytes of rows `data_sql` returns to the model. */
   sqlBytesMax: 32 * 1024,
   /** `data_describe` result bytes; beyond `describeColumnsMax` columns, types only. */
@@ -237,6 +238,7 @@ export interface DataExportRequest {
 }
 
 export const DATA_ROUTES = {
+  importFile: (botId: string) => `/api/bots/${encodeURIComponent(botId)}/data/import`,
   sheet: (botId: string) => `/api/bots/${encodeURIComponent(botId)}/data`,
   page: (botId: string) => `/api/bots/${encodeURIComponent(botId)}/data/page`,
   run: (botId: string) => `/api/bots/${encodeURIComponent(botId)}/data/run`,

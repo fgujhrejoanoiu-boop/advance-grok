@@ -42,7 +42,7 @@ export function SimplePanelLinks({ views, onChoose }: { views: ComputerPanelView
           <button key={view} type="button" data-computer-panel-link={view} onClick={() => onChoose(view)}
             className="flex w-full items-center gap-2.5 px-4 py-3 text-start text-[14px] text-ink transition-colors duration-[120ms] hover:bg-ink/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus active:bg-ink/[0.08] motion-reduce:transition-none">
             <Icon size={16} aria-hidden="true" className="shrink-0 text-ink-secondary" />
-            <span className="min-w-0 flex-1 truncate">{t(label)}</span>
+            <span className="min-w-0 flex-1 truncate">{t(view === "data" ? "analyst.title" : label)}</span>
             <ChevronRight size={12} aria-hidden="true" className="shrink-0 text-ink-secondary rtl:-scale-x-100" />
           </button>
         );
