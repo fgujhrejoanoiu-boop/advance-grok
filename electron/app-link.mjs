@@ -1,3 +1,4 @@
+import { desktopLink, wireLink } from "../shared/product.mjs";
 // openmausbot://app/<id>: the one parser of a saved app's link, for main (open-url, argv), the launchers it writes and
 // the page. A launcher's link adds `?window=1`: it opens the app in a window of its own, not in the main window.
 
@@ -12,7 +13,7 @@ export const validAppId = (id) => typeof id === "string" && LOCAL_APP_ID.test(id
 /** The link the page and the app use. */
 export function appLink(id) {
   if (!validAppId(id)) throw new Error("invalid app id");
-  return `${APP_LINK_PREFIX}${id}`;
+  return desktopLink("app/" + id);
 }
 
 /** The link a launcher on this computer opens. */
@@ -23,7 +24,7 @@ export function launcherLink(id) {
 /** `{ id, window }` for openmausbot://app/<id>, a trailing slash allowed, `?window=1` the only query; null otherwise. */
 export function parseAppLink(value) {
   if (typeof value !== "string" || value.length > MAX_LINK) return null;
-  const link = value.trim();
+  const link = wireLink(value.trim());
   if (link.slice(0, APP_LINK_PREFIX.length).toLowerCase() !== APP_LINK_PREFIX) return null;
   const match = /^([^/?#]+)\/?(\?window=1)?$/.exec(link.slice(APP_LINK_PREFIX.length));
   return match && validAppId(match[1]) ? { id: match[1], window: Boolean(match[2]) } : null;

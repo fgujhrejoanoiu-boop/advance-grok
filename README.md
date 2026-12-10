@@ -518,3 +518,9 @@ used under the MIT License; its license and our changes are in
 Advance Grok is an independent, open-source project inspired by Grok Bot. It is
 not affiliated with, endorsed by, or associated with xAI; "Grok" is a trademark
 of its respective owner.
+
+### Build a white-label edition
+
+Edit [shared/white-label.json](shared/white-label.json) before running the normal web build or desktop packaging command. Set the product name, stable reverse-DNS app ID, URL/package slug and environment prefix. The icon entries point to files in `public/` (web URLs), `electron/resources/` (window PNG) and `build/` (installer icons). Set `logo` to a web image path to replace the welcome mark and `accent` to a six-digit hex color to override the skin accent. `themeColor` controls the installable web app’s launch color. Set `updates` to your release repository or `null` to disable remote updates.
+
+Use a distinct app ID and slug for a separate edition. Its data lives in `~/.<slug>` unless you specify `storagePrefix` or override the path with `<ENV_PREFIX>_DATA_DIR`. The default edition retains its existing data folder, Linux launcher and registered legacy links. The branded `PORT`, `UI_PORT` and `BRAND_FILE` variables also accept their existing `OMB_` aliases. A licensed workspace’s `brand.json` can override the build defaults for that workspace.

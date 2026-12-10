@@ -1,3 +1,4 @@
+import { desktopLink, wireLink } from "../../shared/product.mjs";
 import { replaceUrl } from "./replace-url";
 
 export interface ThreadRefCandidate {
@@ -123,7 +124,7 @@ const plainId = (value: string): string | null => {
 };
 
 export function threadRefUrl(ref: { botId: string; threadId: string }): string {
-  return THREAD_URL_PREFIX + encodeURIComponent(ref.threadId) + "?bot=" + encodeURIComponent(ref.botId);
+  return desktopLink("thread/") + encodeURIComponent(ref.threadId) + "?bot=" + encodeURIComponent(ref.botId);
 }
 
 export function threadWebRefUrl(ref: { botId: string; threadId: string }, base: string): string | null {
@@ -156,7 +157,7 @@ export function takeThreadLinkFromLocation(): string | null {
 }
 
 export function parseThreadRefUrl(value: string): ThreadRefAddress | null {
-  const raw = value.trim();
+  const raw = wireLink(value.trim());
   if (!raw.toLowerCase().startsWith(THREAD_URL_PREFIX)) return null;
   let url: URL;
   try {
@@ -184,7 +185,7 @@ export function parseThreadRefUrl(value: string): ThreadRefAddress | null {
 }
 
 export function parseBotRefUrl(value: string): { botId: string } | null {
-  const raw = value.trim();
+  const raw = wireLink(value.trim());
   if (!raw.toLowerCase().startsWith(BOT_URL_PREFIX)) return null;
   let url: URL;
   try {
@@ -208,7 +209,7 @@ export function parseBotRefUrl(value: string): { botId: string } | null {
 
 /** Even a link that fails strict parsing must never reach the shell as an external link. */
 export function looksLikeThreadRefUrl(value: string): boolean {
-  return value.trim().toLowerCase().startsWith(THREAD_URL_PREFIX);
+  return wireLink(value.trim()).toLowerCase().startsWith(THREAD_URL_PREFIX);
 }
 
 export function isThreadUuid(value: string): boolean {
@@ -375,7 +376,7 @@ export function threadTokenFromPaste(
 ): { token: string; ref: ResolvedThreadRef } | null {
   const trimmed = pasted.trim();
   if (!trimmed) return null;
-  const wrapped = /^\[((?:\\.|[^\\\]])*)\]\((openmausbot:\/\/thread\/[^()\s]*)\)$/.exec(trimmed);
+  const wrapped = /^\[((?:\\.|[^\\\]])*)\]\(([a-z][a-z0-9+-]*:\/\/thread\/[^()\s]*)\)$/.exec(trimmed);
   const address = wrapped
     ? parseThreadRefUrl(wrapped[2])
     : parseThreadRefUrl(trimmed) ?? (isThreadUuid(trimmed) ? { threadId: trimmed } : null);

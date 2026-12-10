@@ -1,3 +1,4 @@
+import { wireLink } from "../shared/product.mjs";
 // A saved app in a window of its own: the app's page of the server the asking window shows (/local-app?id=…), with the
 // main window's preload and the same guards, and its size remembered per app. Closing it leaves the app running.
 import fs from "node:fs";
@@ -153,7 +154,7 @@ export function installLocalAppWindows({
   ipcMain.handle("local-apps:open-chat", (event, link) => {
     const sender = [...open.values()].find((win) => !win.isDestroyed() && win.webContents === event?.sender);
     const chat = chatLinkFrom(link);
-    if (!sender || !chat || !/^openmausbot:\/\/(?:thread|bot)\//i.test(chat)) return false;
+    if (!sender || !chat || !/^openmausbot:\/\/(?:thread|bot)\//i.test(wireLink(chat))) return false;
     return Boolean(openChat(chat));
   });
 

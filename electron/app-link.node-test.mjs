@@ -10,7 +10,7 @@ const ID = "la_AbCdEfGhIjKlMnOp";
 test("one parser for a saved app's link: the store's id shape, an optional slash, `?window=1` the only query", () => {
   assert.deepEqual(parseAppLink(appLink(ID)), { id: ID, window: false });
   assert.deepEqual(parseAppLink(launcherLink(ID)), { id: ID, window: true });
-  assert.deepEqual(parseAppLink(` Advance Grok://APP/${ID}/ `), { id: ID, window: false });
+  assert.deepEqual(parseAppLink(` ADVANCE-GROK://APP/${ID}/ `), { id: ID, window: false });
   assert.deepEqual(parseAppLink(`openmausbot://app/${ID}/?window=1`), { id: ID, window: true });
   for (const link of ["openmausbot://app/notes", "openmausbot://app/la_short", `openmausbot://app/${ID}x`, `openmausbot://app/${ID}?window=0`,
     `openmausbot://app/${ID}?window=1&x=2`, `openmausbot://app/${ID}#window=1`, `openmausbot://app/../${ID}`, `openmausbot://thread/${ID}`,

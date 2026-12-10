@@ -1,3 +1,4 @@
+import { desktopLink } from "../shared/product.mjs";
 // A saved app in a window of its own (/local-app?id=…): only the app and its slim header, without the chat app's store,
 // stream or sidebar. The frame is the same one the chat mounts.
 import { useEffect, useMemo } from "react";
@@ -8,7 +9,7 @@ import { BotEditorStore, initialState, type useStore } from "@/state/store";
 
 /** "Go to chat" from here brings the main window to the app's conversation. */
 function chatLink(threadId: string, botId: string): string {
-  return `openmausbot://thread/${encodeURIComponent(threadId)}?bot=${encodeURIComponent(botId)}`;
+  return desktopLink(`thread/${encodeURIComponent(threadId)}?bot=${encodeURIComponent(botId)}`);
 }
 
 export function LocalAppWindow({ id }: { id: string }) {

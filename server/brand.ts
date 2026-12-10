@@ -1,3 +1,4 @@
+import { defaultBrand, product, productEnv } from "../shared/product.mjs";
 // White-label: a brand.json next to the data dir, applied only with the `whitelabel` entitlement (an unlicensed server
 // reports what it found and keeps the default). Read on every request, so an edit shows on the next reload.
 import { existsSync, readFileSync } from "node:fs";
@@ -38,9 +39,8 @@ export const brandSchema = z
 
 export type Brand = z.infer<typeof brandSchema>;
 
-export const DEFAULT_BRAND: Brand = { name: "Advance Grok" };
-/** The product's name wherever a person reads it. Advance Grok names only the open-source project and its repository. */
-export const PRODUCT_NAME = "Advance Grok";
+export const DEFAULT_BRAND: Brand = defaultBrand();
+export const PRODUCT_NAME = product.name;
 
 export interface BrandStatus {
   brand: Brand;
@@ -53,7 +53,7 @@ export interface BrandStatus {
 }
 
 export function brandFile(): string {
-  return process.env.OMB_BRAND_FILE || join(DATA_DIR, "brand.json");
+  return productEnv(process.env, "BRAND_FILE") || join(DATA_DIR, "brand.json");
 }
 
 /** Never throws. */

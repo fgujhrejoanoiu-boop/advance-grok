@@ -8,8 +8,16 @@ import { afterEach, describe, expect, it } from "vitest";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const hook = path.join(root, "build", "linux-after-install.sh");
 const removeHook = path.join(root, "build", "linux-after-remove.sh");
-const browserPolicy = path.join(root, "build", "linux-openmausbot-browser.apparmor");
+const browserPolicy = path.join(root, "build", "linux-browser.apparmor.in");
 const temporaryDirectories = [];
+const policyText = fs.readFileSync(browserPolicy, "utf8").replaceAll("@EXECUTABLE@", "openmausbot").replaceAll("@PRODUCT@", "Advance Grok");
+function renderedHook(file) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "product-hook-"));
+  temporaryDirectories.push(dir);
+  const out = path.join(dir, path.basename(file));
+  fs.writeFileSync(out, fs.readFileSync(file, "utf8").replaceAll("${sanitizedProductName}", "Advance Grok").replaceAll("${executable}", "openmausbot"));
+  return out;
+}
 
 function fixture() {
   const appRoot = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "omb-deb-upgrade-"));
@@ -33,7 +41,7 @@ function fixture() {
   fs.writeFileSync(path.join(chromeRoot, "chrome-headless-shell"), "fixture", { mode: 0o664 });
   fs.writeFileSync(path.join(chromeRoot, "chrome_crashpad_handler"), "fixture", { mode: 0o775 });
   fs.writeFileSync(path.join(chromeRoot, "icudtl.dat"), "fixture", { mode: 0o664 });
-  fs.copyFileSync(browserPolicy, path.join(resources, "openmausbot-browser.apparmor"));
+  fs.writeFileSync(path.join(resources, "browser.apparmor"), policyText);
   const systemRoot = path.join(appRoot, "test-system");
   const apparmorDir = path.join(systemRoot, "apparmor.d");
   // Model the primary target host: Ubuntu 24.04 with the AppArmor 4 ABI.
@@ -50,14 +58,14 @@ function fixture() {
 }
 
 function runHook(appRoot) {
-  return spawnSync("/bin/sh", [hook], {
+  return spawnSync("/bin/sh", [renderedHook(hook)], {
     encoding: "utf8",
     env: { ...process.env, OPENMAUSBOT_POSTINSTALL_TEST_ROOT: appRoot },
   });
 }
 
 function runRemoveHook(appRoot, operation = "remove") {
-  return spawnSync("/bin/sh", [removeHook, operation], {
+  return spawnSync("/bin/sh", [renderedHook(removeHook), operation], {
     encoding: "utf8",
     env: { ...process.env, OPENMAUSBOT_POSTINSTALL_TEST_ROOT: appRoot },
   });
@@ -71,8 +79,8 @@ afterEach(() => {
 
 describe("Linux DEB sandbox policy", () => {
   it("allows user namespaces only for the exact installed browser executable", () => {
-    const policy = fs.readFileSync(browserPolicy, "utf8").replace(/^\s*#.*$/gm, "");
-    expect(policy).toContain("profile openmausbot-browser /opt/OpenMausBot/resources/browser-engine/chrome/chrome-headless-shell-linux64/chrome-headless-shell flags=(unconfined)");
+    const policy = policyText.replace(/^\s*#.*$/gm, "");
+    expect(policy).toContain('profile openmausbot-browser "/opt/Advance Grok/resources/browser-engine/chrome/chrome-headless-shell-linux64/chrome-headless-shell" flags=(unconfined)');
     expect(policy).toContain("userns,");
     expect(policy).not.toMatch(/\*|@\{HOME\}|\/home\/|\/tmp\//);
   });
@@ -124,7 +132,7 @@ describe.skipIf(process.platform !== "linux")("Linux DEB upgrade hook", () => {
         expect(fs.lstatSync(executable).mode & 0o7777).toBe(0o755);
       }
       expect(fs.lstatSync(path.join(chromeRoot, "icudtl.dat")).mode & 0o777).toBe(0o644);
-      expect(fs.readFileSync(path.join(apparmorDir, "openmausbot-browser"), "utf8")).toBe(fs.readFileSync(browserPolicy, "utf8"));
+      expect(fs.readFileSync(path.join(apparmorDir, "openmausbot-browser"), "utf8")).toBe(policyText);
       expect(result.stdout).toContain(`profile operation: -r ${apparmorDir}/openmausbot-browser`);
     }
   });
@@ -208,7 +216,7 @@ describe.skipIf(process.platform !== "linux")("Linux DEB upgrade hook", () => {
     // A harmless read-only stand-in with the same numeric procfs handler.
     // Unlike an ordinary fixture file, procfs ends a subsequent read at EOF;
     // dash's read builtin therefore exits 1 before seeing the newline.
-    const procSysctl = "/proc/sys/kernel/core_uses_pid";
+    const procSysctl = fs.existsSync("/proc/sys/kernel/core_uses_pid") ? "/proc/sys/kernel/core_uses_pid" : "/proc/sys/kernel/dmesg_restrict";
     expect(fs.readFileSync(procSysctl, "utf8").trim()).toMatch(/^[01]$/);
     const restriction = path.join(systemRoot, "apparmor_restrict_unprivileged_userns");
     fs.unlinkSync(restriction);
@@ -242,7 +250,7 @@ describe.skipIf(process.platform !== "linux")("Linux DEB upgrade hook", () => {
     const result = runHook(appRoot);
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).not.toContain("profile operation");
-    expect(fs.readFileSync(path.join(apparmorDir, "openmausbot-browser"), "utf8")).toBe(fs.readFileSync(browserPolicy, "utf8"));
+    expect(fs.readFileSync(path.join(apparmorDir, "openmausbot-browser"), "utf8")).toBe(policyText);
   });
 
   it("does not claim sandbox setup when restriction is active but AppArmor is unavailable", () => {
@@ -264,7 +272,7 @@ describe.skipIf(process.platform !== "linux")("Linux DEB upgrade hook", () => {
     expect(result.status, result.stderr).toBe(0);
     expect(result.stderr).toContain("AppArmor belongs to this container's host");
     expect(result.stdout).not.toContain("profile operation");
-    expect(fs.readFileSync(path.join(apparmorDir, "openmausbot-browser"), "utf8")).toBe(fs.readFileSync(browserPolicy, "utf8"));
+    expect(fs.readFileSync(path.join(apparmorDir, "openmausbot-browser"), "utf8")).toBe(policyText);
   });
 
   it("still loads the policy in a container that has its own AppArmor", () => {

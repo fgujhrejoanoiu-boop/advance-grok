@@ -1,4 +1,4 @@
-// `openmausbot` on the command line: run the server anywhere and pair devices to it.
+import { product, productEnv, serverLocationEnv } from "../shared/product.mjs";
 //
 //   openmausbot setup [--data-dir ~/.openmausbot]
 //   openmausbot start [serve options]
@@ -132,7 +132,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, 
   }
   const options: CliOptions = {
     command: command === "--help" || command === "-h" ? "help" : command === "--version" || command === "-v" ? "version" : command === "devices" ? "sessions" : (command as CliOptions["command"]),
-    port: Number(env.OMB_PORT || 8799),
+    port: Number(productEnv(env, "PORT") || 8799),
     dataDir: rest.includes("--data-dir") ? "" : defaultDataDir(env, homes.under, homes.realHome),
     tailscale: false,
     tunnel: false,
@@ -709,8 +709,7 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
   if (!entry.staticDir) log("note: no built UI found next to the server; the API runs but browsers get no page (build with `pnpm exec vite build`)");
   const env: NodeJS.ProcessEnv = {
     ...process.env,
-    OMB_DATA_DIR: options.dataDir,
-    OMB_PORT: String(options.port),
+    ...serverLocationEnv(options.dataDir, options.port),
     OMB_WEBHOOK_PORT: process.env.OMB_WEBHOOK_PORT || String(options.port + 1), ...(options.relay ? { OMB_PHONE_RELAY: "1" } : {}),
   };
   if (options.local) delete env.OMB_PUBLIC_URL;
@@ -916,7 +915,7 @@ export async function runOnboardingCommand(
     io.error(`Setup needs an interactive terminal. Run ${cliCommand("setup")} in a terminal, or start unattended with ${cliCommand("serve")}.`);
     return 1;
   }
-  process.env.OMB_DATA_DIR = options.dataDir;
+  Object.assign(process.env, serverLocationEnv(options.dataDir));
   if (options.command !== "setup" && await (flow.running ?? isWorkspaceRunning)(options)) {
     if (options.local || options.tunnel || options.tailscale || options.publicUrl) {
       io.error("This workspace is already running. Stop it before changing local or remote access; the current connection was not changed.");
@@ -957,7 +956,7 @@ export async function runOnboardingCommand(
     }
     if (options.command === "setup") {
       io.log(`\nAll set. Start with: ${cliPrefix()}`);
-      if (options.dataDir !== join(homedir(), ".openmausbot") || options.port !== 8799) {
+      if (options.dataDir !== join(homedir(), `.${product.storagePrefix}`) || options.port !== 8799) {
         io.log(`Use the same --data-dir (${options.dataDir}) and --port (${options.port}) options when starting.`);
       }
       return 0;
@@ -980,7 +979,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     console.error(`${options.error}\nAll commands and options: ${cliCommand("--help")}`);
     return 2;
   }
-  process.env.OMB_DATA_DIR = options.dataDir;
+  Object.assign(process.env, serverLocationEnv(options.dataDir));
   switch (options.command) {
     case "setup":
     case "start":

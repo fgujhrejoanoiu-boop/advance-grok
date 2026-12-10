@@ -1,4 +1,5 @@
-import { mkdtempSync, realpathSync } from "node:fs";
+import { product, productEnv } from "../shared/product.mjs";
+import { existsSync, mkdtempSync, realpathSync, renameSync } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -43,14 +44,23 @@ function accountHome(): string | null {
  * throws instead, since the folder is fixed when server/config.ts is first imported and a later assignment is ignored.
  */
 export function defaultDataDir(env: Env = process.env, under: () => string = dataHome, realHome: () => string | null = accountHome): string {
-  if (env.OMB_DATA_DIR) return env.OMB_DATA_DIR;
+  const override = productEnv(env, "DATA_DIR");
+  if (override) return override;
   const base = under();
   const signal = testRunSignal(env);
   if (signal) {
     const real = realHome();
     if (real && canonical(base) === canonical(real)) {
-      throw new Error(`${signal} marks this as a test or benchmark run, and OMB_DATA_DIR is not set: refusing to use the real data folder ${join(base, ".openmausbot")}. Set OMB_DATA_DIR to a temp folder in the environment before the process starts; setting it inside the script is too late.`);
+      throw new Error(`${signal} marks this as a test or benchmark run, and OMB_DATA_DIR is not set: refusing to use the real data folder ${join(base, `.${product.storagePrefix}`)}. Set OMB_DATA_DIR to a temp folder in the environment before the process starts; setting it inside the script is too late.`);
     }
   }
-  return join(base, ".openmausbot");
+  return join(base, `.${product.storagePrefix}`);
+}
+
+export function migrateLegacyDataDir(destination: string): void {
+  if (!product.original || existsSync(destination)) return;
+  const old = join(dataHome(), ".opengrokbot");
+  if (existsSync(old)) {
+    try { renameSync(old, destination); } catch {}
+  }
 }

@@ -1,3 +1,4 @@
+import { wireLink } from "../shared/product.mjs";
 import environments from "./environments.cjs";
 import { withoutDesktopCompanionAccess } from "./desktop-companion-client.mjs";
 
@@ -5,7 +6,7 @@ export const ORGANIZATION_DEEP_LINK = "openmausbot://organization";
 const RESTART_FIELD = "desktopOrganizationSettingsPending";
 
 // This is an action, not a router: never accept a destination or credential.
-export const isOrganizationDeepLink = value => value === ORGANIZATION_DEEP_LINK;
+export const isOrganizationDeepLink = value => wireLink(value) === ORGANIZATION_DEEP_LINK;
 export function takeOrganizationDeepLink(argv) {
   let found = false;
   // Relaunch reuses process.argv: consume only this one-shot action, leaving flags and other links untouched.

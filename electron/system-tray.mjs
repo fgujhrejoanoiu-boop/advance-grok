@@ -1,9 +1,10 @@
+import { product } from "../shared/product.mjs";
 import nativeText from "./native-text.cjs";
 
 // Retain the Windows notification-area identity across app restarts.
 export function createSystemTray({ Tray, Menu, nativeImage, iconPath, getWindow, onQuit, t = nativeText.englishText.t }) {
   const tray = new Tray(nativeImage.createFromPath(iconPath).resize({ width: 20, height: 20 }),
-    "889af657-21b5-4ec9-b5d0-cb798cbdfd30");
+    product.original ? "889af657-21b5-4ec9-b5d0-cb798cbdfd30" : undefined);
   let hidden = false, lent = false;
   const show = () => {
     const win = getWindow();
@@ -20,7 +21,7 @@ export function createSystemTray({ Tray, Menu, nativeImage, iconPath, getWindow,
     { type: "separator" },
     { label: t("native.tray.quit"), click: onQuit },
   ]));
-  tray.setToolTip("Advance Grok");
+  tray.setToolTip(product.name);
   label();
   tray.on("click", show);
   tray.on("double-click", show);
@@ -49,7 +50,7 @@ export function createSystemTray({ Tray, Menu, nativeImage, iconPath, getWindow,
           if (returned) return;
           returned = true; lent = false;
           if (tray.isDestroyed()) return;
-          tray.setToolTip("Advance Grok");
+          tray.setToolTip(product.name);
           label();
         },
       };

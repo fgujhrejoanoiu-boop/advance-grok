@@ -1,3 +1,4 @@
+import { product } from "../shared/product.mjs";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -334,6 +335,7 @@ function runForget(state) {
   const calls = { dialogs: [], shares: [], persisted: [], navigated: [], rm: [], homeKicks: [] };
   const rmOptions = [];
   const ctx = {
+    product,
     environmentsState: state,
     localSwitchInFlight: false,
     runningDataDir: null,

@@ -1,3 +1,4 @@
+const { name: productName } = require("../shared/white-label.json");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -73,7 +74,8 @@ function createNativeText({ dir = LOCALES_DIR, saved = null, system = () => "", 
     language,
     t(key, params) {
       const own = pack(language())[key];
-      return fill(own ?? pack(ENGLISH)[key] ?? key, params);
+      const template = own ?? pack(ENGLISH)[key] ?? key;
+      return fill(template.replaceAll("Advance Grok", () => productName), { app: productName, ...params });
     },
     set(code) {
       const before = language();

@@ -1,4 +1,5 @@
-import { chmod, lstat, readFile, readdir } from "node:fs/promises";
+import { product } from "../shared/product.mjs";
+import { chmod, lstat, readFile, readdir, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { LICENSE_FILES } from "./cua-linux-release.mjs";
@@ -120,7 +121,7 @@ async function thinMacPlatformTools(resources, arch) {
 export default async function afterPack(context) {
   const resources = context.packager?.getResourcesDir?.(context.appOutDir) ?? (
     context.electronPlatformName === "darwin"
-      ? path.join(context.appOutDir, "Advance Grok.app", "Contents", "Resources")
+      ? path.join(context.appOutDir, `${product.name}.app`, "Contents", "Resources")
       : path.join(context.appOutDir, "resources")
   );
   await validateCloudflared(resources, context.electronPlatformName, Boolean(context.packager));
@@ -141,6 +142,10 @@ export default async function afterPack(context) {
 
   if (context.electronPlatformName !== "linux") return;
 
+  const executable = context.packager?.executableName ?? product.linuxExecutable;
+  const policy = await readFile(path.join(root, "build", "linux-browser.apparmor.in"), "utf8");
+  await writeFile(path.join(resources, "browser.apparmor"), policy
+    .replaceAll("@EXECUTABLE@", executable).replaceAll("@PRODUCT@", product.name));
   const cuaRoot = path.join(resources, "cua-linux-x64");
   const licenses = path.join(cuaRoot, "licenses");
   for (const directory of [context.appOutDir, resources, cuaRoot, licenses]) {
