@@ -1,9 +1,10 @@
+import { wireLink } from "../shared/product.mjs";
 const ALLOWED_PACKAGE_HOSTS = new Set(["github.com", "www.github.com", "raw.githubusercontent.com"]);
 
 export function packageUrlFromDeepLink(rawValue) {
   let link;
   try {
-    link = new URL(String(rawValue));
+    link = new URL(wireLink(String(rawValue)));
   } catch {
     return null;
   }

@@ -1,3 +1,4 @@
+import { wireLink } from "../shared/product.mjs";
 // openmausbot://thread/<thread-id>?bot=<bot-id>, openmausbot://bot/<bot-id> and a saved app's openmausbot://app/<id>. The
 // page checks them strictly against its chats; opening one never sends, interrupts or creates anything. A launcher's app
 // link (`?window=1`) is not the page's: it opens the app's own window (app-launches.mjs).
@@ -9,7 +10,7 @@ const MAX_LINK_LENGTH = 1024;
 export function chatLinkFrom(value) {
   const link = typeof value === "string" ? value.trim() : "";
   if (link.length > MAX_LINK_LENGTH) return null;
-  const lower = link.toLowerCase();
+  const lower = wireLink(link).toLowerCase();
   if (CHAT_LINK_PREFIXES.some((prefix) => lower.startsWith(prefix))) return link;
   const app = parseAppLink(link);
   return app && !app.window ? link : null;

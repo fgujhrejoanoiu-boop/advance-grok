@@ -1,3 +1,4 @@
+import { product } from "../shared/product.mjs";
 import { homedir, userInfo } from "node:os";
 import { posix } from "node:path";
 
@@ -152,11 +153,18 @@ export type SentinelServiceSpec = Pick<ServiceSpec, "node" | "script" | "dataDir
 export function shippedSentinelCli(
   platform: NodeJS.Platform, home: string, exists: (path: string) => boolean, hasSentinel: (script: string) => boolean = () => true,
 ): { node: string; script: string } | null {
-  const candidates = platform === "darwin"
-    ? ["/Applications/OpenMausBot.app", join(home, "Applications", "OpenMausBot.app")].map((app) => ({
-      node: join(app, "Contents", "MacOS", "Advance Grok"), script: join(app, "Contents", "Resources", "server", "openmausbot.js"),
-    }))
-    : platform === "linux" ? [{ node: "/opt/OpenMausBot/openmausbot", script: "/opt/OpenMausBot/resources/server/openmausbot.js" }] : [];
+  const names = product.original ? [product.name, "OpenMausBot"] : [product.name];
+  const candidates = names.flatMap(name => {
+    if (platform === "darwin") return ["/Applications", join(home, "Applications")].map(parent => {
+      const contents = join(parent, name + ".app", "Contents");
+      return { node: join(contents, "MacOS", name), script: join(contents, "Resources", "server", "openmausbot.js") };
+    });
+    if (platform === "linux") {
+      const root = join("/opt", name);
+      return [{ node: join(root, product.linuxExecutable), script: join(root, "resources", "server", "openmausbot.js") }];
+    }
+    return [];
+  });
   return candidates.find((cli) => exists(cli.node) && exists(cli.script) && hasSentinel(cli.script)) ?? null;
 }
 

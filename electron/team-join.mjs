@@ -1,3 +1,4 @@
+import { wireLink } from "../shared/product.mjs";
 // openmausbot://team/<team id>: the join page's Open in the MausBot app, after someone joined a team in their browser. An
 // action, not a credential: it names a team by its id only, and the team is opened only as the Admin's verified session lists
 // it for whoever is signed in here. Signed out, it starts this app's own browser sign-in (its device code never leaves main);
@@ -11,8 +12,9 @@ export const TEAM_JOIN_WAIT_MS = 30 * 60_000;
 
 /** The team a link names, or null for anything but exactly `openmausbot://team/<team id>`. */
 export function teamIdFromLink(value) {
-  if (typeof value !== "string" || !value.startsWith(TEAM_LINK_PREFIX)) return null;
-  const id = value.slice(TEAM_LINK_PREFIX.length);
+  const link = wireLink(value);
+  if (typeof link !== "string" || !link.startsWith(TEAM_LINK_PREFIX)) return null;
+  const id = link.slice(TEAM_LINK_PREFIX.length);
   return TEAM_ID.test(id) ? id : null;
 }
 

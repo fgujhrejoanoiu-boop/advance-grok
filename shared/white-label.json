@@ -1,0 +1,20 @@
+{
+  "name": "Advance Grok",
+  "appId": "com.advancegrok.app",
+  "slug": "advance-grok",
+  "envPrefix": "ADVANCE_GROK",
+  "themeColor": "#121212",
+  "accent": null,
+  "logo": null,
+  "icons": {
+    "favicon": "/app-icon.svg",
+    "touch": "/apple-touch-icon.png",
+    "small": "/app-icon-192.png",
+    "large": "/app-icon-512.png",
+    "window": "electron/resources/app-icon.png",
+    "mac": "build/icon.icns",
+    "win": "build/icon.ico",
+    "linux": "build/icon.svg"
+  },
+  "updates": { "owner": "fgujhrejoanoiu-boop", "repo": "advance-grok" }
+}

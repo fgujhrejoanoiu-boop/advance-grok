@@ -77,10 +77,10 @@ export function mac({ runOk = true, trash = true, enabled = true, desktop = "/Us
   };
   const shell = trash ? { trashItem: async (p) => { trashed.push(p); await fs.rm(p, { recursive: true }); } } : {};
   const options = { platform: "darwin", path: path.posix, home: "/Users/u", userData: "/Users/u/Library/Application Support/OpenMausBot", desktop, fs, run, shell, hostBundleId: "com.advancegrok.app", enabled };
-  return { fs, calls, trashed, options, installer: createAppInstaller(options), dir: "/Users/u/Applications/MausBot Apps", desktop };
+  return { fs, calls, trashed, options, installer: createAppInstaller(options), dir: "/Users/u/Applications/Advance Grok Apps", desktop };
 }
 
-export function windows({ executable = "C:\\Users\\u\\AppData\\Local\\Programs\\Advance Grok\\OpenMausBot.exe", desktop = "C:\\Users\\u\\Desktop", makeDesktop = false } = {}) {
+export function windows({ executable = "C:\\Users\\u\\AppData\\Local\\Programs\\Advance Grok\\Advance Grok.exe", desktop = "C:\\Users\\u\\Desktop", makeDesktop = false } = {}) {
   const fs = memoryFs(path.win32);
   if (makeDesktop) fs.entries.set(desktop, { type: "dir" });
   const shortcuts = [];

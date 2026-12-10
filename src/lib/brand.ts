@@ -1,3 +1,4 @@
+import { defaultBrand, product } from "../../shared/product.mjs";
 import { serverFetch } from "./relay-server";
 export interface Brand {
   name: string;
@@ -15,9 +16,9 @@ export interface BrandStatus {
   notice?: string;
 }
 
-export const DEFAULT_BRAND: Brand = { name: "Advance Grok" };
-/** The product's name wherever a person reads it. Advance Grok names only the open-source project and its repository. */
-export const PRODUCT_NAME = "Advance Grok";
+export const DEFAULT_BRAND: Brand = defaultBrand();
+export const productIcon = product.icons.favicon;
+export const PRODUCT_NAME = product.name;
 
 let current: BrandStatus = { brand: DEFAULT_BRAND, source: "default", file: "" };
 
@@ -25,7 +26,6 @@ export function brand(): Brand {
   return current.brand;
 }
 
-/** The name a person reads: a white-label brand file's own name, else MausBot. `brand().name` stays the project's name. */
 export function productName(): string {
   return current.source === "file" ? current.brand.name : PRODUCT_NAME;
 }
@@ -91,15 +91,15 @@ function applyIcon(favicon: string | undefined): void {
 }
 
 export function applyBrand(status: BrandStatus): void {
-  current = status;
+  current = { ...status, brand: { ...DEFAULT_BRAND, ...(status.source === "file" ? status.brand : {}) } };
   if (typeof document === "undefined") return;
   document.title = productName();
-  applyIcon(status.brand.favicon);
+  applyIcon(current.brand.favicon);
   const root = document.documentElement;
   for (const name of ["--color-accent", "--color-accent-border", "--color-focus", "--color-accent-text", "--color-accent-ink"]) {
     root.style.removeProperty(name);
   }
-  for (const [name, value] of Object.entries(brandVars(status.brand))) root.style.setProperty(name, value);
+  for (const [name, value] of Object.entries(brandVars(current.brand))) root.style.setProperty(name, value);
 }
 
 function isBrandStatus(value: unknown): value is BrandStatus {

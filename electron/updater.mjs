@@ -1,3 +1,4 @@
+import { product, productEnv } from "../shared/product.mjs";
 // macOS auto-update requires a signed app, so this runs only when packaged. electron-updater is vendored
 // because the packaged app ships no node_modules.
 import { app, clipboard, ipcMain } from "electron";
@@ -231,7 +232,7 @@ export function attachUpdaterWindow(mainWindow) {
  * `given`: desktop-prefs.mjs's record, which keeps the automatic-updates switch. */
 export function startUpdater(signals = null, given = null) {
   prefs = given;
-  if (!app.isPackaged || process.env.ADVANCE_GROK_REMOTE_UPDATES !== "1") {
+  if (!app.isPackaged || !product.updates || productEnv(process.env, "REMOTE_UPDATES") !== "1") {
     updaterCoordinator = null;
     setState({ status: "idle" });
     return;

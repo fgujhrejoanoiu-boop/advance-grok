@@ -1,3 +1,5 @@
+import { productWeb } from "./scripts/product-web.ts";
+import { productEnv } from "./shared/product.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Connect, Plugin } from "vite";
@@ -46,7 +48,7 @@ const include = [
 ];
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), railPage()],
+  plugins: [react(), tailwindcss(), railPage(), productWeb()],
   build: {
     rollupOptions: {
       input: { index: page("./index.html"), rail: page("./rail.html") },
@@ -109,7 +111,7 @@ export default defineConfig({
     // IPv4 explicitly — a bare ::1 bind makes localhost a coin-flip for
     // clients that resolve IPv4 first
     host: "127.0.0.1",
-    port: Number(process.env.OMB_UI_PORT) || 5199,
+    port: Number(productEnv(process.env, "UI_PORT")) || 5199,
     // packager output lands inside the repo — its HTML files must never
     // trigger dev full-page reloads
     watch: {
@@ -120,10 +122,10 @@ export default defineConfig({
     proxy: {
       "/api": {
         ws: true,
-        target: `http://127.0.0.1:${process.env.OMB_PORT || process.env.OGB_PORT || 8799}`,
+        target: `http://127.0.0.1:${productEnv(process.env, "PORT") || process.env.OGB_PORT || 8799}`,
       },
       "/.well-known/openmausbot/environment": {
-        target: `http://127.0.0.1:${process.env.OMB_PORT || process.env.OGB_PORT || 8799}`,
+        target: `http://127.0.0.1:${productEnv(process.env, "PORT") || process.env.OGB_PORT || 8799}`,
       },
     },
   },

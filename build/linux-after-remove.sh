@@ -35,7 +35,7 @@ fi
 # remove an unrelated file that now happens to use the same command name.
 # The rpm (erase passes 0) never shipped that launcher, and Fedora's
 # update-alternatives fails on a link group that does not exist.
-if [ "$TEST_MODE" -eq 0 ] && [ "${1:-}" != 0 ]; then
+if [ "$TEST_MODE" -eq 0 ] && [ "${1:-}" != 0 ] && [ '${executable}' = openmausbot ]; then
   if command -v update-alternatives >/dev/null 2>&1; then
     update-alternatives --remove openmausbot /opt/OpenMausBot/openmausbot
   elif [ -L /usr/bin/openmausbot ] && [ "$(readlink /usr/bin/openmausbot)" = /opt/OpenMausBot/openmausbot ]; then
@@ -43,7 +43,7 @@ if [ "$TEST_MODE" -eq 0 ] && [ "${1:-}" != 0 ]; then
   fi
 fi
 
-profile=$APPARMOR_DIR/openmausbot-browser
+profile="$APPARMOR_DIR/${executable}-browser"
 if [ ! -e "$profile" ] && [ ! -L "$profile" ]; then exit 0; fi
 if [ -L "$APPARMOR_DIR" ] || [ -L "$profile" ] || [ ! -f "$profile" ]; then
   echo "OpenMausBot AppArmor profile is unsafe; refusing to remove it: $profile" >&2
@@ -53,7 +53,7 @@ if [ "$TEST_MODE" -eq 0 ] && [ -x /usr/bin/ischroot ] && /usr/bin/ischroot; then
   : # Removing from an image must not change the host's loaded profiles.
 elif [ -x "$APPARMOR_STATUS" ] && ! "$APPARMOR_STATUS" --enabled >/dev/null 2>&1; then
   : # No live policy exists when AppArmor is disabled; remove the staged file.
-elif [ -r "$APPARMOR_PROFILES" ] && ! grep -q '^openmausbot-browser ' "$APPARMOR_PROFILES"; then
+elif [ -r "$APPARMOR_PROFILES" ] && ! grep -q '^${executable}-browser ' "$APPARMOR_PROFILES"; then
   : # Already unloaded; purge must also work after an earlier removal.
 elif [ -x "$APPARMOR_PARSER" ]; then
   # A profile may already be unloaded (for example during purge after remove).
