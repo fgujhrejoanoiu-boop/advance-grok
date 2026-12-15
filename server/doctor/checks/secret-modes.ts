@@ -12,6 +12,7 @@ export const SECRET_FILES = [
   "config.json", "sessions.json", "bots.json", "groups.json", "messages.db", "registry.db", "webhooks.json", "tunnel-account.json", "browser-engine-key",
   // The Vault's own files: its key unseals every saved login, secret and TOTP seed, and the two blobs are those secrets.
   "logins-key", "logins.json.enc", "member-secrets.json.enc",
+  "mobile-chat-key", "mobile-chat.json.enc",
   // The mailbox store's key unseals every saved mailbox password, and the blob is those passwords.
   EMAIL_KEY_FILE, EMAIL_FILE,
   // Plaintext OAuth tokens for the MCP servers a person signed in to.

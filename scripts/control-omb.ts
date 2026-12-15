@@ -305,6 +305,7 @@ export function verificationServerArgs(childEnv: NodeJS.ProcessEnv): string[] {
     ...(childEnv.OMB_TEST_KEEPWARM_CLOCK === "1" ? hook("keepwarm-clock-hooks.mjs") : []),
     ...(childEnv.OMB_TEST_MEMORY_GATE === "1" ? hook("memory-gate-hooks.mjs") : []),
     ...(childEnv.OMB_TEST_FAKE_MEDIA === "1" ? hook("fake-media-hooks.mjs") : []),
+    ...(childEnv.OMB_TEST_MOBILE_CHAT === "1" ? hook("fake-mobile-chat.mjs") : []),
     join(ROOT, "server", "index.ts"),
   ];
 }
@@ -318,7 +319,7 @@ export async function launchVerificationServer(
   /** A stand-in enterprise layer (the folder shape core loads) and the key
    * it should accept, so a recipe can prove entitled behaviour offline. */
   enterprise?: { dir: string; licenseKey: string },
-  room?: { scripted: boolean },
+  room?: { scripted: boolean; mobileChat?: boolean },
   /** Optional repository-owned fake providers for multi-engine setup checks. */
   extraProviders: Array<"codex" | "cline" | "copilot" | "customAcp" | "opencode" | "kimi" | "omp"> = [],
   /** Programmatic tests only: an owned loopback Boat provider, never a live account. */
@@ -412,6 +413,9 @@ export async function launchVerificationServer(
 
   const log = openSync(logPath, "a", 0o600);
   const childEnv = verificationServerEnvironment(parentEnv, dataDir, port);
+  if (room?.mobileChat) Object.assign(childEnv, {
+    OMB_TEST_MOBILE_CHAT: "1", OMB_WEBHOOK_PUBLIC_URL: "https://hooks.example.org",
+  });
   // Opt-in live Local VM fixture: keep the temporary home and fake engine,
   // granting only the explicitly selected machine connection and static UI.
   if (localVm) Object.assign(childEnv, {

@@ -117,6 +117,10 @@ beforeEach(() => {
     if (path === "/api/auth/pairing" && init?.method === "POST") return Response.json({ id: "p1", code: "7KQ2-M9XD-H4TP", expiresAt: NOW + 600_000, url: null, hint: null });
     if (path === "/api/auth/pairing") return Response.json({ pairings: openCodes.map((id) => ({ id })) });
     if (path === "/api/phones") return Response.json({ phones: phoneApps });
+    if (path === "/api/mobile-chat") return Response.json({
+      rooms: [{ id: "room", name: "News" }], connections: {}, publicReceiver: false,
+      callback: { telegram: "http://127.0.0.1:8001/hooks/mobile/telegram", whatsapp: "http://127.0.0.1:8001/hooks/mobile/whatsapp" },
+    });
     if (path === "/api/computers/bots") return botRows === "forbidden" ? Response.json({ error: "admin only" }, { status: 403 }) : Response.json({ now: NOW, rows: botRows });
     if (path === "/api/config" && init?.method === "PUT") return Response.json({ notice: "GPU box is no longer used. Its desktops stay on it.", vps: { configured: false, sshAlias: "", servers: [] } });
     if (path === "/api/config") return Response.json({ membership: { authority: "local", pairingCodes: true } });
@@ -818,14 +822,34 @@ describe("the private network's next step", () => {
 });
 
 describe("phones and how they reach this computer, on Devices", () => {
-  it("lays the page out in one order: here, phones, how they reach it, computers, servers, always-on home, other places", async () => {
+  it("orders mobile chat after access and before paired devices", async () => {
     alwaysOn = { available: true, on: false, platform: "darwin", openAtLogin: false, awake: "off", updates: "by-itself" };
     install();
     await render();
     const blocks = [...document.querySelectorAll("section[data-settings-block]")].map((section) => section.getAttribute("data-settings-block"));
-    expect(blocks).toEqual(["attention", "here", "access", "phones", "reach", "group-computers", "group-servers", "always-on", "other-places"]);
+    expect(blocks).toEqual(["attention", "here", "access", "mobile-chat", "phones", "reach", "group-computers", "group-servers", "always-on", "other-places"]);
     expect($("[data-settings-header] [data-settings-block=add]")?.compareDocumentPosition($("[data-settings-block=attention]")!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect($("[data-settings-block=phones] [data-add-group=phones]")?.hasAttribute("data-phone-pairing-action")).toBe(true);
+  });
+
+  it("loads contacts only on expansion, starts with approvals off and keeps setup admin-only", async () => {
+    const panel = "[data-settings-block=mobile-chat]";
+    await render({ admin: false });
+    expect($(panel)).toBeNull();
+    await render({ admin: true });
+    expect(requests).not.toContain("GET /api/mobile-chat");
+    for (const channel of ["telegram", "whatsapp"]) {
+      const hits = searchSettings(channel, fullContext({ advanced: false }), (entry) => entry.id, (page) => page.id);
+      expect(hits[0]?.entry.id).toBe("mobile-chat");
+      await click("[data-settings-disclosure=mobile-" + channel + "] button");
+      expect($(panel)?.textContent).toContain("/hooks/mobile/" + channel);
+      expect($(panel + " input[name=token]")?.getAttribute("type")).toBe("password");
+      expect($(panel + " [role=switch]")?.getAttribute("aria-checked")).toBe("false");
+      expect($(panel + " select")?.textContent).toContain("News");
+      expect($<HTMLButtonElement>(panel + " button[type=submit]")?.disabled).toBe(true);
+      expect(Boolean($(panel + " input[name=phoneNumberId]"))).toBe(channel === "whatsapp");
+    }
+    expect(requests.filter((request) => request.includes("mobile-chat"))).toEqual(["GET /api/mobile-chat"]);
   });
 
   it("keeps each phone's own controls in its details, and each one calls the phone link with nothing over the page", async () => {
