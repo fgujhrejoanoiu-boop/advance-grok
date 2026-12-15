@@ -23,6 +23,7 @@ import { needsFirst, needsPerson } from "../../devices/device-parts";
 import { useUpdateAllOnPage } from "../../devices/UpdateAll";
 import { ShareComputerPanel, ShareRow } from "../../devices/ShareComputer";
 import { AccessList } from "../../devices/AccessList";
+import { MobileChat } from "../MobileChat";
 import { networkLine, sshAliasOfAnchor } from "../../devices/device-words";
 import { AlwaysOnHomeSection } from "../../AlwaysOnHomeSection";
 import { ConfirmDialog } from "../../ConfirmDialog";
@@ -377,6 +378,7 @@ export function DevicesPage() {
         {ctx.advanced && !ctx.cloud && (ctx.here || access.pairingCodes === true) && canPairDevices(access.session) ? <ComputerNameMore /> : null}
       </>} />
     {canShare && <AccessList version={accessVersion} onChanged={() => { accessChanged(); refresh(); }} />}
+    {ctx.admin && !ctx.client && !policy && <MobileChat />}
     {groups.map((entry) => {
       const phones = entry.group === "phones";
       return <div key={entry.group} className="contents">

@@ -7,6 +7,10 @@ import type { WebhookManager } from "./webhooks.ts";
 import { IDLE_HTTP_SERVER } from "./due-timer.ts";
 
 export const MAX_WEBHOOK_BODY_BYTES = 256 * 1024;
+export const MOBILE_HOOK_PATHS = {
+  telegram: "/hooks/mobile/telegram",
+  whatsapp: "/hooks/mobile/whatsapp",
+} as const;
 const statusErrorSchema = z.object({ status: z.number().int().optional() });
 const serverAddressSchema = z.object({ port: z.number().int().min(1).max(65_535) });
 
@@ -34,7 +38,7 @@ export async function readRawBody(req: IncomingMessage, maxBytes = MAX_WEBHOOK_B
 }
 
 /** The body's original bytes, which a signature is checked over. */
-async function readRawBytes(req: IncomingMessage, maxBytes = MAX_WEBHOOK_BODY_BYTES): Promise<Buffer> {
+export async function readRawBytes(req: IncomingMessage, maxBytes = MAX_WEBHOOK_BODY_BYTES): Promise<Buffer> {
   const chunks: Buffer[] = [];
   let bytes = 0;
   try {
@@ -251,4 +255,23 @@ export function webhookCredential(baseUrl: string, endpointId: string, secret: s
     secret,
     url: `${endpointUrl}/${encodeURIComponent(secret)}`,
   };
+}
+
+export async function startWebhookReceiver(webhooks: WebhookManager, options: Parameters<typeof listenWebhookIngress>[1]) {
+  let webhookIngress: WebhookIngress | null = null;
+  let webhookIngressError: string | null = null;
+  try {
+    webhookIngress = await listenWebhookIngress(webhooks, options);
+    const advertised = options.publicBaseUrl ? ` (advertised as ${webhookIngress.baseUrl})` : "";
+    console.log(`Advance Grok webhook receiver on http://${webhookIngress.host}:${webhookIngress.port}${webhookIngress.socketServer ? ` and ${options.socketPath}` : ""}${advertised}`);
+  } catch (error) {
+    webhookIngressError = error instanceof Error ? error.message : String(error);
+    console.error(`Advance Grok webhook receiver unavailable: ${webhookIngressError}`);
+  }
+  const webhookIngressStatus = () => ({
+    available: Boolean(webhookIngress),
+    baseUrl: webhookIngress?.baseUrl ?? `http://127.0.0.1:${options.port}`,
+    ...(webhookIngressError ? { error: webhookIngressError } : {}),
+  });
+  return { webhookIngress, webhookIngressStatus };
 }

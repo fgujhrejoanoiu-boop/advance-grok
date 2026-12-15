@@ -414,6 +414,14 @@ exposes only `/health` and secret `/hooks/...` endpoints; it never exposes the a
 Advance Grok must remain running to accept a delivery. For public internet delivery, proxy only this
 dedicated receiver through a hosted relay or a tool such as Tailscale Funnel.
 
+### WhatsApp and Telegram
+
+In **Settings → Devices → Mobile chat**, an admin can link a trusted WhatsApp number
+or private Telegram chat to a room that uses Auto. Text the bot and its replies
+come back to that chat. One-time approval buttons are optional for each contact.
+See [Connect a mobile chat](docs/verification/mobile-chat.md) for public HTTPS setup,
+provider registration, and an offline verification recipe.
+
 ## Status
 
 Early but real — the loop works end to end: message → agent → streamed reply → tools → approvals →
