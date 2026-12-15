@@ -197,7 +197,7 @@ async function setup(options: { record?: boolean; stopped?: () => boolean; clock
   };
   const plans: Array<readonly RunnerStep[]> = [];
   const ports = options.remote ? new RelayPorts({ readFile: () => null }) : new RelayPorts();
-  const steps = new BrowserSteps({ ports, evidence, ...(options.clock ? { now: () => tick.time } : {}), sleep: async (ms) => { tick.time += ms; }, shellForWantOfChrome: () => options.shell ?? false, ...(options.inputLog ? { inputLog: options.inputLog } : {}) });
+  const steps = new BrowserSteps({ ports, evidence, ...(options.clock ? { now: () => tick.time } : {}), shellForWantOfChrome: () => options.shell ?? false, ...(options.inputLog ? { inputLog: options.inputLog } : {}) });
   if (options.remote) steps.useRemote((session) => (session === daemon.session ? remote : null));
   const resize = vi.fn(async () => {});
   const ctx: StepContext = { botId: "bot-1", botName: "Ava", threadId: "thread-1", generation: "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b", turnId: () => "turn-9", record: options.record ?? false };
@@ -516,6 +516,28 @@ describe("around every bot's browser call", () => {
       ['Clicked the element "#resend"', "code-recently-typed"],
       ['Clicked the element "#resend"', null],
     ]);
+  });
+
+  it("waits for GETs and a quiet render before reading, then reuses that result for the recording", async () => {
+    const { steps, daemon, call, run, tick } = await setup({ record: true, clock: true });
+    await run("snapshot");
+    const click = call("click", { selector: "#orders" });
+    const state = await steps.before(click);
+    daemon.requests.push(
+      { requestId: "order", url: "https://app.example.com/orders?filter=heartbeat", method: "GET", resourceType: "XHR", timestamp: tick.time },
+      { requestId: "poll", url: "https://app.example.com/heartbeat?tick=1", method: "POST", resourceType: "Fetch", timestamp: tick.time },
+    );
+    let reads = 0;
+    daemon.onCommand = (command) => {
+      tick.time += 10;
+      if (command.action === "requests" && command.type && ++reads === 2) daemon.requests[0]!.status = 200;
+    };
+    await steps.settleForRead(click, state);
+    expect(reads).toBe(3);
+    expect(state.settled?.pending).toEqual([]);
+    await steps.after(click, { content: [] }, state, 12);
+    expect(reads).toBe(3);
+    expect(daemon.commands.filter((command) => String(command.script).includes("new MutationObserver("))).toHaveLength(3);
   });
 
   it("stops waiting for the page the moment a person takes the browser, and keeps no picture", async () => {

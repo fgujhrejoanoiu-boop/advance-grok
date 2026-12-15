@@ -16,6 +16,7 @@ import { planAction, PLANNED_TOOLS, type PlannedRead, type TapeEntry } from "./b
 import { sanitizeUrl, scrubBrowserResult } from "./browser-tool-shape.ts";
 import { browserEgress } from "./browser/egress/registry.ts";
 import { browserInputLog, type BrowserInputLog } from "./browser/input-log.ts";
+import { ACTION_SETTLE_MS, domQuietScript, heartbeatPath } from "./browser/page-idle.ts";
 import { chromeLauncher } from "./browser/chrome/launcher.ts";
 
 export interface StepContext {
@@ -55,6 +56,7 @@ interface StepState {
   startedAt: number;
   /** When the engine got the action: whatever it stamps later is the action's. */
   actionAt: number;
+  settled?: { pending: FailedRequest[]; ms: number };
   action: boolean;
   recorded: boolean;
   aliveBefore: boolean | null;
@@ -106,7 +108,6 @@ const REMOTE_PROBE_MS = 2_000;
 
 /** Where a session's reads go: the home's own daemon on `port`, or the session's remote engine. */
 interface Probe { port: number; connected: boolean; remote: RemoteEngine | null }
-const SETTLE_CAP_MS = 1_500;
 const FRAME_WAIT_MS = 300;
 /** Headless full Chrome on macOS (Chrome for Testing 152) sometimes stalls 10-20 s on a fresh browser's first capture. */
 const SCREENSHOT_MS = 12_000;
@@ -386,21 +387,19 @@ export class BrowserSteps {
   readonly evidence: BrowserEvidence | null;
   private sessions = new Map<string, SessionSteps>();
   private now: () => number;
-  private sleep: (ms: number) => Promise<void>;
   private shellForWantOfChrome: () => boolean;
   private inputLog: BrowserInputLog;
   private remote: RemoteOf = () => null;
   /** A planned action's answers (browser-plan.ts), for its own before() and after(): each read is answered once. */
   private tapes = new Map<string, { phase: "before" | "after"; before: Array<TapeEntry & { used?: true }>; after: Array<TapeEntry & { used?: true }> }>();
 
-  constructor(options: { ports: RelayPorts; evidence: BrowserEvidence | null; health?: PageHealthReader; now?: () => number; sleep?: (ms: number) => Promise<void>; shellForWantOfChrome?: () => boolean; inputLog?: BrowserInputLog }) {
+  constructor(options: { ports: RelayPorts; evidence: BrowserEvidence | null; health?: PageHealthReader; now?: () => number; shellForWantOfChrome?: () => boolean; inputLog?: BrowserInputLog }) {
     this.ports = options.ports;
     this.inputLog = options.inputLog ?? browserInputLog;
     this.shellForWantOfChrome = options.shellForWantOfChrome ?? (() => chromeLauncher.runsShellForWantOfChrome());
     this.evidence = options.evidence;
     this.health = options.health ?? new PageHealthReader();
     this.now = options.now ?? Date.now;
-    this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   }
 
   private session(session: string): SessionSteps {
@@ -588,11 +587,11 @@ export class BrowserSteps {
       let pending: FailedRequest[] = [];
       let settleMs = 0;
       if (recording) {
-        const settled = await this.settle(target, probe, state.actionAt, () => call.stopped());
+        const settled = state.settled ?? await this.settle(target, probe, state.actionAt, () => call.stopped() || !call.alive());
         pending = settled.pending;
         settleMs = settled.ms;
-        if (!call.stopped()) await this.reader(target, probe, FRAME_WAIT_MS * 2)({ action: "evaluate", script: FRAME_SCRIPT });
-        if (call.stopped()) { await halted({ settleMs }); return out; }
+        if (!call.stopped() && call.alive()) await this.reader(target, probe, FRAME_WAIT_MS * 2)({ action: "evaluate", script: FRAME_SCRIPT });
+        if (call.stopped() || !call.alive()) { await halted({ settleMs }); return out; }
       }
       const read = this.reader(target, probe);
       let geometry: Geometry | null = null;
@@ -625,8 +624,8 @@ export class BrowserSteps {
       const visible = delta ? this.health.visible(call.session, delta) : null;
       const refused = [late, visible].some((seen) => seen?.requests.some((request) => request.status === 403 && request.type.toLowerCase() === "document"));
       const lines = [
-        late ? healthLine(late, [], "late", SETTLE_CAP_MS / 1000, pageHost, call.ctx?.botId) : null,
-        visible ? healthLine(visible, recording ? unansweredWorthSaying(pending) : [], state.action ? "after" : "late", SETTLE_CAP_MS / 1000, pageHost, call.ctx?.botId) : null,
+        late ? healthLine(late, [], "late", ACTION_SETTLE_MS / 1000, pageHost, call.ctx?.botId) : null,
+        visible ? healthLine(visible, recording ? unansweredWorthSaying(pending) : [], state.action ? "after" : "late", ACTION_SETTLE_MS / 1000, pageHost, call.ctx?.botId) : null,
         refused && !attachesToChrome(call.spec.env) && this.shellForWantOfChrome() ? SHELL_REFUSED : null,
         browserEgress.takeNotice(call.session),
       ];
@@ -647,24 +646,34 @@ export class BrowserSteps {
     if (news) out.parts.push({ type: "text", text: RELAUNCHED });
   }
 
+  async settleForRead(call: StepCall, state: StepState): Promise<void> {
+    if (this.tapes.has(call.session) || call.stopped() || !call.alive()) return;
+    const target = this.target(call);
+    const probe = await this.probe(target).catch(() => null);
+    if (probe?.connected) state.settled = await this.settle(target, probe, state.actionAt, () => call.stopped() || !call.alive());
+  }
+
   private async settle(target: RelayTarget, probe: Probe, since: number, stopped: () => boolean): Promise<{ pending: FailedRequest[]; ms: number }> {
     const started = this.now();
-    const read = this.reader(target, probe, SETTLE_CAP_MS + PASS_MS);
+    const read = this.reader(target, probe, ACTION_SETTLE_MS + PASS_MS);
     const site = this.health.pageSite(target.session);
     let pending: FailedRequest[] = [];
-    for (let wait = 50; !stopped(); wait = 100) {
-      await this.sleep(wait);
+    const deadline = started + ACTION_SETTLE_MS;
+    while (!stopped() && this.now() < deadline) {
+      const observation = await read({ action: "evaluate", script: domQuietScript(Math.min(PASS_MS / 2, deadline - this.now())) });
       if (stopped()) break;
       const answer = await read({ action: "requests", type: "document,fetch,xhr" });
       const list = Array.isArray(answer?.data?.requests) ? answer.data.requests : null;
       if (!list) break;
+      const wasPending = pending.length > 0;
       pending = list.flatMap((raw) => {
         const at = finite(record(raw)?.timestamp);
         const request = reduceRequest(raw, site, this.now());
         if (!request?.pending || (at !== null && at < since - 50)) return [];
-        return request.type.toLowerCase() === "document" || (request.method !== "GET" && request.firstParty) ? [request] : [];
+        return request.type.toLowerCase() === "document" || !heartbeatPath(request.path) ? [request] : [];
       });
-      if (!pending.length || this.now() - started >= SETTLE_CAP_MS) break;
+      if (!observation?.success) break;
+      if (!pending.length && !wasPending && observation.data?.result !== "busy" && observation.data?.result !== "navigated") break;
     }
     return { pending, ms: this.now() - started };
   }

@@ -1910,6 +1910,7 @@
               "load",
               "domcontentloaded",
               "networkidle",
+              "settled",
               "none"
             ]
           },
@@ -2445,7 +2446,8 @@
             "enum": [
               "load",
               "domcontentloaded",
-              "networkidle"
+              "networkidle",
+              "settled"
             ]
           },
           "timeoutMs": {

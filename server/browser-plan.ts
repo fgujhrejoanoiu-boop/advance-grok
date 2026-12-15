@@ -7,6 +7,7 @@
 import { answerOf, lostStep, stepOutcome, type RemoteEngine } from "./browser-remote.ts";
 import type { RelayAnswer } from "./browser-relay.ts";
 import { OBSERVE_PAGE_SCRIPT } from "./browser-tool-shape.ts";
+import { ACTION_SETTLE_MS, domQuietScript } from "./browser/page-idle.ts";
 import { RUNNER_MAX_DEADLINE_MS, type RunnerResult, type RunnerStep } from "./cloud-browser/runner.ts";
 
 /** The actions sent as one plan: the page actions agent-browser's MCP runs itself (upload and hover go as commands). */
@@ -24,6 +25,7 @@ export interface TapeEntry { body: Record<string, unknown>; answer: RelayAnswer 
 
 const STATUS = { action: "stream_status" };
 const OBSERVE = { action: "evaluate", script: OBSERVE_PAGE_SCRIPT };
+const OBSERVE_AFTER = { action: "evaluate", script: `${domQuietScript(ACTION_SETTLE_MS)}.then(() => ${OBSERVE_PAGE_SCRIPT})` };
 
 /** Runs the plan and answers the action's engine to use for the rest of the call: the action and the two page reads come
  * from the plan, anything else goes to `remote` as before. `start` is called as the plan goes out (it counts as the
@@ -43,7 +45,7 @@ export async function planAction(options: {
   const before = reads.before.map((one) => ({ body: one.body, at: read(one.body, statusBefore, one.health ? "health-before" : undefined) }));
   const observeBefore = add({ kind: "command", body: OBSERVE, timeoutMs: OBSERVE_MS });
   const action = add({ kind: "tool", name: tool, arguments: args, timeoutMs: options.actionMs });
-  const observeAfter = add({ kind: "command", body: OBSERVE, timeoutMs: OBSERVE_MS, if: { step: action, path: "isError", equals: true, not: true } });
+  const observeAfter = add({ kind: "command", body: OBSERVE_AFTER, timeoutMs: OBSERVE_MS, if: { step: action, path: "isError", equals: true, not: true } });
   const statusAfter = read(STATUS, null);
   const after = reads.after.map((one) => ({ body: one.body, at: read(one.body, statusAfter, one.health ? "health-after" : undefined) }));
   options.start();

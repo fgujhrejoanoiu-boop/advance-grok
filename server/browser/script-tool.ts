@@ -245,7 +245,8 @@ function description(chrome: boolean): string {
     "The script is the body of an async function: await, loops, try/catch and return work; no imports, timers or fetch. Each page function is one browser step; a failed step throws (catch it to go on; uncaught, it stops the script). Nothing is retried.",
     `${targets} Refs stop applying once the page changes; then use selectors.`,
     "Actions: page.open(url), page.click(t), page.fill(t, text, {submit: true}), page.type(t, text), page.press(key), page.select(t, values), page.check(t, on = true), page.hover(t), page.scroll({dy, dx, target}), page.back(), page.forward(), page.reload(), page.tab(id).",
-    "Waits: page.wait({text, target, gone, urlIncludes, load, ms, timeoutMs}), sleep(ms).",
+    "Waits: page.wait({text, target, gone, urlIncludes, load, ms, timeoutMs}), sleep(ms)." +
+      (chrome ? ' Use load: "settled" for a quiet DOM and completed fetch/XHR requests.' : ""),
     "Reads: page.text(t) one element's text (page.text() alone is the whole page: give a target), page.eval(js), page.snapshot(), page.url(), page.title(), page.tabs().",
     "Return only what you need. The answer holds it, console.log lines, the steps that ran, and the page's elements with current refs (view: false leaves those out).",
     "Example:\nawait page.fill(\"#email\", \"ada@example.com\");\nawait page.select(\"#plan\", \"pro\");\nawait page.check(\"#terms\");\nawait page.click(\"text=Create account\");\nreturn await page.text(\"h1\");",
