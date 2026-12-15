@@ -272,6 +272,7 @@ export class FakeChrome implements CdpTransport {
     }
     if (expression === "devicePixelRatio") return this.dpr;
     if (expression === "document.readyState") return "complete";
+    if (expression.includes("new MutationObserver(")) return "quiet";
     if (expression === "document.title") return page.title;
     if (expression.startsWith("({ url: location.href")) return { url: page.url, title: page.title, text: page.text };
     if (expression.includes("document.body.innerText") && expression.includes(".slice(")) return page.text;

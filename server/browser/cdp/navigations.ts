@@ -4,10 +4,8 @@
 // next page was answered "The visible text of the page did not change" (Chrome 155, measured on macOS and Linux).
 import type { CdpSession } from "./connection.ts";
 import type { FrameTree } from "./frames.ts";
+import type { PageIdle } from "./idle.ts";
 import type { Lifecycle } from "./wait.ts";
-
-/** The page's own tasks queued by the action run before this one: a page's setTimeout(0) and a form's submission. */
-const AFTER_PAGE_TASKS = "new Promise((done) => setTimeout(done, 20))";
 
 export interface NavigationMark {
   requested: number;
@@ -19,15 +17,16 @@ export interface NavigationMark {
 /** The navigations a tab's main frame asked for, moved within, and stopped loading. */
 export class Navigations {
   readonly #session: CdpSession;
-  readonly #frames: FrameTree;
+  readonly #idle: PageIdle;
   readonly #lifecycle: Lifecycle;
   #requested = 0;
   #withinDocument = 0;
   #stopped = 0;
 
-  constructor(session: CdpSession, frames: FrameTree, lifecycle: Lifecycle) {
+  constructor(frames: FrameTree, lifecycle: Lifecycle, idle: PageIdle) {
+    const session = frames.mainSession;
     this.#session = session;
-    this.#frames = frames;
+    this.#idle = idle;
     this.#lifecycle = lifecycle;
     const main = (frameId: unknown) => frameId === frames.mainFrameId;
     session.on("Page.frameRequestedNavigation", (params) => { if (main(params.frameId) && params.disposition === "currentTab") this.#requested++; });
@@ -39,15 +38,10 @@ export class Navigations {
     return { requested: this.#requested, withinDocument: this.#withinDocument, stopped: this.#stopped, loaderId: this.#lifecycle.loaderId };
   }
 
-  /** After an action: lets the page's own queued tasks run, and when the page asked for a navigation since `mark`, waits
-   * (at most `timeoutMs`) until the tab has a new document with its DOM, moved within this one, or stopped loading. */
   async follow(mark: NavigationMark, timeoutMs: number): Promise<void> {
     const deadline = Date.now() + timeoutMs;
-    // A navigation the browser already started holds this until the next document commits; that ends it too. Never
-    // stopped past its time: that would stop the page's own scripts.
-    const yieldMs = Math.max(1, Math.min(2_000, deadline - Date.now()));
-    await this.#frames.inWorld(this.#frames.mainFrameId, (session, contextId) =>
-      session.send("Runtime.evaluate", { expression: AFTER_PAGE_TASKS, contextId, awaitPromise: true, returnByValue: true }, { timeoutMs: yieldMs, readOnly: true })).catch(() => {});
+    await this.#idle.afterAction(timeoutMs);
+    const observed = this.#lifecycle.loaderId;
     if (this.#requested === mark.requested && this.#lifecycle.loaderId === mark.loaderId) return;
     const moved = () => this.#lifecycle.loaderId !== mark.loaderId || this.#withinDocument !== mark.withinDocument || this.#stopped !== mark.stopped;
     if (!moved()) {
@@ -64,6 +58,7 @@ export class Navigations {
     }
     if (this.#lifecycle.loaderId !== mark.loaderId) {
       await this.#lifecycle.waitFor("domcontentloaded", { timeoutMs: Math.max(1, deadline - Date.now()) }).catch(() => {});
+      if (this.#lifecycle.loaderId !== observed) await this.#idle.afterAction(deadline - Date.now());
     }
   }
 }

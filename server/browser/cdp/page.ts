@@ -8,6 +8,7 @@ import { evaluate, valueInWorld, type EvaluateOptions } from "./evaluate.ts";
 import { FileChoosers, setInputFiles } from "./files.ts";
 import { FrameTree, type FrameTreeNode } from "./frames.ts";
 import { PageHealth, type HealthReport } from "./health.ts";
+import { PageIdle } from "./idle.ts";
 import { Mouse, type Point } from "./input.ts";
 import { Navigations } from "./navigations.ts";
 import { Keyboard } from "./keyboard.ts";
@@ -17,7 +18,7 @@ import { SecretGuard } from "./secrets.ts";
 import { resolveElement } from "./selectors.ts";
 import { takeSnapshot, visibleText, type Snapshot } from "./snapshot.ts";
 import { releaseSession, setUpDocumentSession, setUpWorkerSession, type TargetSetup } from "./targets.ts";
-import { Lifecycle, waitFor, type LoadState, type WaitConditions, type WaitContext } from "./wait.ts";
+import { Lifecycle, waitFor, type Readiness, type WaitConditions, type WaitContext } from "./wait.ts";
 import { extensionPage } from "../extensions.ts";
 
 export const DEFAULT_NAVIGATION_TIMEOUT_MS = 15_000;
@@ -40,7 +41,7 @@ export interface PageHost {
 }
 
 export interface NavigateOptions {
-  readiness?: LoadState | "none";
+  readiness?: Readiness | "none";
   timeoutMs?: number;
   /** The person picked an installed extension's page from the panel's Extensions menu; never set for a bot. */
   personExtension?: boolean;
@@ -79,6 +80,7 @@ export class CdpPage implements ActionContext, WaitContext {
   readonly fileChoosers = new FileChoosers();
   readonly health: PageHealth;
   readonly lifecycle: Lifecycle;
+  readonly idle: PageIdle;
   readonly navigations: Navigations;
   readonly secrets = new SecretGuard();
   /** Resolves once the tab is configured and running. */
@@ -105,7 +107,8 @@ export class CdpPage implements ActionContext, WaitContext {
     this.mouse = new Mouse(session, this.keyboard);
     this.health = new PageHealth(() => this.url());
     this.lifecycle = new Lifecycle(session, info.targetId);
-    this.navigations = new Navigations(session, this.frames, this.lifecycle);
+    this.idle = new PageIdle(this.frames);
+    this.navigations = new Navigations(this.frames, this.lifecycle, this.idle);
     this.dialogs.watch(session);
     if (host.setup.handleAuth) this.auth.watch(session);
     this.fileChoosers.watch(session);
@@ -173,6 +176,7 @@ export class CdpPage implements ActionContext, WaitContext {
     if (!info || !child) return;
     if (info.type === "iframe") {
       this.frames.watch(child, info.targetId);
+      this.idle.watch(child);
       this.health.watch(child);
       this.fileChoosers.watch(child);
       this.dialogs.watch(child);
@@ -215,6 +219,7 @@ export class CdpPage implements ActionContext, WaitContext {
     this.#usable();
     await this.bringToFront();
     return this.dialogs.acceptingBeforeUnload(async () => {
+      const deadline = Date.now() + timeoutMs;
       const sameDocument = this.session.waitFor("Page.navigatedWithinDocument", { match: (params) => params.frameId === this.targetId, timeoutMs });
       sameDocument.catch(() => {});
       const navigating = this.session.send<{ loaderId?: string; errorText?: string; isDownload?: boolean }>("Page.navigate", { url }, { timeoutMs });
@@ -234,14 +239,24 @@ export class CdpPage implements ActionContext, WaitContext {
         throw new DriverError("navigation", `Navigation to ${url} failed: ${description}`, { netError: description });
       }
       if (!result.loaderId) await sameDocument;
-      else if (readiness !== "none") await this.lifecycle.waitFor(readiness, { loaderId: result.loaderId, timeoutMs });
+      await this.#waitForArrival(result.loaderId, readiness, deadline);
       const status = result.loaderId && this.#documentStatus?.loaderId === result.loaderId ? this.#documentStatus.status : null;
       return { url: this.url(), status };
     });
   }
 
+  async #waitForArrival(loaderId: string | null | undefined, readiness: Readiness | "none", deadline: number): Promise<void> {
+    if (readiness === "none") return;
+    if (loaderId) {
+      await this.lifecycle.waitFor(readiness === "settled" ? "domcontentloaded" : readiness, {
+        loaderId, timeoutMs: Math.max(1, deadline - Date.now()),
+      });
+    }
+    if (readiness === "settled") await this.idle.wait(deadline - Date.now());
+  }
+
   /** Runs `start` and waits for the main frame to commit a new document (and reach `readiness`) or move within this one. */
-  async #settle(start: () => Promise<unknown>, readiness: LoadState | "none", timeoutMs: number): Promise<NavigationResult> {
+  async #settle(start: () => Promise<unknown>, readiness: Readiness | "none", timeoutMs: number): Promise<NavigationResult> {
     const deadline = Date.now() + timeoutMs;
     const nextDocument = this.lifecycle.nextDocument(timeoutMs);
     const sameDocument = this.session.waitFor("Page.navigatedWithinDocument", { match: (params) => params.frameId === this.targetId, timeoutMs });
@@ -250,7 +265,7 @@ export class CdpPage implements ActionContext, WaitContext {
     await this.dialogs.acceptingBeforeUnload(async () => {
       await start();
       const loaderId = await Promise.race([nextDocument, sameDocument.then(() => null)]);
-      if (loaderId && readiness !== "none") await this.lifecycle.waitFor(readiness, { loaderId, timeoutMs: Math.max(1, deadline - Date.now()) });
+      await this.#waitForArrival(loaderId, readiness, deadline);
     });
     return { url: this.url(), status: null };
   }

@@ -252,6 +252,30 @@ suite("S4 pages, tabs and page state on real Chrome", () => {
     await expect(page.waitFor({ text: "never there", timeoutMs: 200 })).rejects.toThrow("Waited 200ms without every condition holding.");
   });
 
+  it("waits for a cross-site frame to fetch and render while the top document is already quiet", async () => {
+    fx.route("/frame-data", { body: "Frame ready", delayMs: 400 });
+    fx.page("/frame-order", `<p>Loading</p><script>
+      fetch("/frame-data").then(response => response.text()).then(value => {
+        setTimeout(() => document.querySelector("p").textContent = value, 60);
+      });
+    </script>`);
+    await open(`<iframe src="${fx.crossSiteUrl("/frame-order")}"></iframe>`);
+    await page.waitFor({ load: "settled", timeoutMs: 4_000 });
+    const frame = page.frames.all().find((candidate) => candidate.session !== page.session)!;
+    expect(await page.evaluate('document.querySelector("p").textContent', { frameId: frame.id })).toBe("Frame ready");
+  });
+
+  it("times out on continuous mutations and can observe the page again without stopping its scripts", async () => {
+    await open(`<p>busy</p><script>
+      let count = 0;
+      const timer = setInterval(() => document.querySelector("p").firstChild.data = String(++count), 30);
+      document.addEventListener("stop-ticking", () => { clearInterval(timer); document.querySelector("p").textContent = "done"; });
+    </script>`);
+    await expect(page.waitFor({ load: "settled", timeoutMs: 400 })).rejects.toMatchObject({ code: "timeout" });
+    await read('document.dispatchEvent(new Event("stop-ticking"))');
+    await page.waitFor({ text: "done", load: "settled", timeoutMs: 3_000 });
+  });
+
   it("reports failed requests and log lines without the Runtime domain, and cannot see uncaught page errors", async () => {
     fx.route("/api/broken", { body: "{}", type: "application/json", status: 500 });
     const unreachable = `http://127.0.0.1:${await closedPort()}/unreachable`;

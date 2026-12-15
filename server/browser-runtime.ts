@@ -343,7 +343,7 @@ export class BrowserRuntime {
   private room?: BrowserRoom;
   private listings = new SharedToolLists();
   private relayCommand?: RelayCommand; private remote?: RemoteOf;
-  private steps?: Pick<BrowserSteps, "before" | "after" | "signIn" | "note" | "forget" | "recentFrame" | "personTook"> & Partial<Pick<BrowserSteps, "planned" | "plan" | "endPlan">>;
+  private steps?: Pick<BrowserSteps, "before" | "after" | "signIn" | "note" | "forget" | "recentFrame" | "personTook"> & Partial<Pick<BrowserSteps, "planned" | "plan" | "endPlan" | "settleForRead">>;
   private lanes = new BrowserLanes();
   /** The page size people's views want; the agent-browser live view sets it, and every bot call applies it first. */
   readonly pageSizes = new PageSizes({
@@ -583,8 +583,9 @@ export class BrowserRuntime {
         if (method === "tools/list") {
           return withOmbTools(slimBrowserToolList(result));
         }
-        if (before && result && typeof result === "object" && (result as { isError?: boolean }).isError !== true &&
-            this.gate(session).owner === null) {
+        const success = result && typeof result === "object" && (result as { isError?: boolean }).isError !== true;
+        if (success && (before || toolName === "agent_browser_open") && call && stepState) await this.steps?.settleForRead?.(call, stepState);
+        if (before && success && gate.owner === null && (!call || (!call.stopped() && call.alive()))) {
           const after = await observePage();
           beforeDispatch?.();
           if (after) {
@@ -593,8 +594,7 @@ export class BrowserRuntime {
             result = { ...action, content: [...(Array.isArray(action.content) ? action.content : []), change] };
           }
         }
-        if (toolName === "agent_browser_open" && result && typeof result === "object" &&
-            (result as { isError?: boolean }).isError !== true) {
+        if (toolName === "agent_browser_open" && success) {
           beforeDispatch?.();
           if (this.gate(session).owner !== null) throw new Error(BROWSER_CONTROL_REFUSAL);
           let observation: unknown;

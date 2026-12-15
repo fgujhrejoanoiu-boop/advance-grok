@@ -26,7 +26,7 @@ export const TOOL_INPUTS = {
   agent_browser_navigate: z.object({
     url: z.string().max(8_192).optional().describe("The address to go to. Pass this or action."),
     action: z.enum(["back", "forward", "reload"]).optional().describe("Go back, go forward, or reload. Pass this or url."),
-    readiness: z.enum(["load", "domcontentloaded", "networkidle", "none"]).optional().describe("What to wait for before answering. Defaults to load."),
+    readiness: z.enum(["load", "domcontentloaded", "networkidle", "settled", "none"]).optional().describe("Defaults to load. Use settled for a quiet DOM and completed fetch/XHR requests."),
     tab: actTab.optional(),
   }),
   agent_browser_snapshot: z.object({
@@ -104,7 +104,7 @@ export const TOOL_INPUTS = {
     ref: ref.optional(), selector: selector.optional(),
     gone: z.boolean().optional().describe("With ref or selector: until that element is gone instead."),
     urlIncludes: z.string().min(1).max(2_048).optional().describe("Until the address contains this."),
-    load: z.enum(["load", "domcontentloaded", "networkidle"]).optional().describe("Until the page reaches this load state."),
+    load: z.enum(["load", "domcontentloaded", "networkidle", "settled"]).optional().describe("Use settled for a quiet DOM and completed fetch/XHR requests, ignoring heartbeats."),
     timeoutMs: timeoutMs.optional(),
     tab: actTab.optional(),
   }),

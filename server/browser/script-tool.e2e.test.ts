@@ -50,6 +50,48 @@ suite("a browser script on the Chrome engine and real Chrome", () => {
     expect(listed.tools.filter((tool) => tool.name === SCRIPT_TOOL)).toHaveLength(1);
   });
 
+  it("reads the final render after a click and after an explicit settled wait while heartbeats continue", async () => {
+    const { call } = bot();
+    fx.route("/api/heartbeat", { body: "pong", delayMs: 300 });
+    fx.route("/orders", { body: "Order received", delayMs: 350 });
+    const url = fx.page("/checkout", `<!doctype html><title>Checkout</title>
+      <button id="go">Refresh</button><output>Loading</output><script>
+        const output = document.querySelector("output");
+        let order = 0;
+        setInterval(() => fetch("/api/heartbeat?t=" + Date.now()).then(response => response.text()), 80);
+        document.querySelector("button").onclick = () => {
+          output.textContent = "Refreshing";
+          const xhr = new XMLHttpRequest();
+          xhr.open("GET", "/orders");
+          xhr.onload = () => {
+            let count = 0;
+            const render = setInterval(() => {
+              output.dataset.tick = String(++count);
+              if (count === 6) {
+                clearInterval(render);
+                output.textContent = xhr.responseText + " " + ++order;
+              }
+            }, 45);
+          };
+          xhr.send();
+        };
+        fetch("/orders").then(response => response.text()).then(() => output.textContent = "Ready");
+      </script>`);
+    const opened = await call("agent_browser_open", { url });
+    expect(textOf(opened)).toContain("Ready");
+    const navigation = await call("agent_browser_navigate", { url, readiness: "settled" });
+    expect(navigation.isError, textOf(navigation)).toBeUndefined();
+    const answer = await call(SCRIPT_TOOL, { script: `
+      const initial = await page.text("output");
+      await page.click("#go");
+      const afterClick = await page.text("output");
+      await page.eval("document.querySelector('button').click()");
+      await page.wait({ load: "settled", target: "output", timeoutMs: 4000 });
+      return { initial, afterClick, final: await page.text("output") };` });
+    expect(answer.isError, textOf(answer)).toBeUndefined();
+    expect(textOf(answer).split("\n")[0]).toBe('Returned: {"initial":"Ready","afterClick":"Order received 1","final":"Order received 2"}');
+  }, hostTimeout(60_000));
+
   it("fills a form, submits it and reads the result in one call, and answers with the new page's refs", async () => {
     const warm = bot();
     await warm.call("agent_browser_open", { url: fx.url("/article") });

@@ -284,6 +284,7 @@ export async function executeTool(context: ToolContext, call: ToolCall): Promise
         const dismissed = address ? await leaving(tab) : null;
         const opened = address ? await tab.page.navigate(address, { readiness: "load", timeoutMs: remaining(context) }) : null;
         if (opened?.signInPrompt) return textResult(signInWait(tab, opened.url, opened.signInPrompt));
+        if (opened && !tab.page.dialogs.pending) await tab.page.idle.afterAction(remaining(context));
         const lead = opened
           ? `Opened ${sanitizeUrl(opened.url) || opened.url} in ${tab.id}${opened.status && opened.status >= 400 ? `; the site answered HTTP ${opened.status}` : ""}.`
           : `${tab.id} is open at ${sanitizeUrl(tab.page.url()) || tab.page.url()}.`;
@@ -320,7 +321,10 @@ export async function executeTool(context: ToolContext, call: ToolCall): Promise
         if (!read) await tab.page.bringToFront();
         const going = call.input.url !== undefined && call.input.url.trim() !== "";
         const dismissed = going ? await leaving(tab) : null;
-        if (going) await tab.page.navigate(agentUrl(call.input.url!), { readiness: "load", timeoutMs: remaining(context) });
+        if (going) {
+          await tab.page.navigate(agentUrl(call.input.url!), { readiness: "load", timeoutMs: remaining(context) });
+          if (!tab.page.dialogs.pending) await tab.page.idle.afterAction(remaining(context));
+        }
         return textResult(`${dismissed ? `${dismissed}\n` : ""}${pageLabel(describe(tab))}\n${await readText(tab, call.input)}`);
       }, { read });
     }

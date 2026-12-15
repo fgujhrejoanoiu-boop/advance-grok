@@ -7,10 +7,12 @@ import type { CdpSession, Params } from "./connection.ts";
 import { DriverError } from "./errors.ts";
 import { callOnNode, valueInWorld } from "./evaluate.ts";
 import type { FrameTree } from "./frames.ts";
+import type { PageIdle } from "./idle.ts";
 import { parseRef, type RefTable } from "./refs.ts";
 import { countSelector } from "./selectors.ts";
 
 export type LoadState = "load" | "domcontentloaded" | "networkidle";
+export type Readiness = LoadState | "settled";
 
 export const MAX_WAIT_MS = 60_000;
 export const DEFAULT_WAIT_MS = 15_000;
@@ -140,7 +142,7 @@ export interface WaitConditions {
   target?: { ref?: string; selector?: string };
   gone?: boolean;
   urlIncludes?: string;
-  load?: LoadState;
+  load?: Readiness;
   timeoutMs?: number;
 }
 
@@ -148,6 +150,7 @@ export interface WaitContext {
   frames: FrameTree;
   refs: RefTable;
   lifecycle: Lifecycle;
+  idle: PageIdle;
   url(): string;
 }
 
@@ -172,7 +175,7 @@ async function elementPresent(context: WaitContext, target: { ref?: string; sele
   }
 }
 
-/** Every condition at once, checked every 100 ms; a navigation in between counts as not yet. */
+/** Check the other conditions after the quiet interval so transient text cannot satisfy a settled wait. */
 export async function waitFor(context: WaitContext, conditions: WaitConditions): Promise<void> {
   const timeoutMs = Math.min(Math.max(0, conditions.timeoutMs ?? DEFAULT_WAIT_MS), MAX_WAIT_MS);
   const started = Date.now();
@@ -186,17 +189,17 @@ export async function waitFor(context: WaitContext, conditions: WaitConditions):
     checks.push(async () => (await elementPresent(context, target)) !== wantGone);
   }
   if (urlIncludes !== undefined) checks.push(async () => context.url().includes(urlIncludes));
-  if (load !== undefined) checks.push(async () => context.lifecycle.reached(load));
+  if (load !== undefined && load !== "settled") checks.push(async () => context.lifecycle.reached(load));
   if (conditions.ms !== undefined) {
     const ms = Math.min(Math.max(0, conditions.ms), MAX_WAIT_MS);
-    if (ms > timeoutMs && checks.length) throw new DriverError("refused", `The wait of ${ms} ms is longer than its ${timeoutMs} ms timeout.`);
+    if (ms > timeoutMs && (checks.length || load === "settled")) throw new DriverError("refused", `The wait of ${ms} ms is longer than its ${timeoutMs} ms timeout.`);
     await sleep(ms);
   }
-  if (!checks.length) return;
   for (;;) {
+    if (load === "settled") await context.idle.wait(timeoutMs - (Date.now() - started));
     const results = await Promise.all(checks.map((check) => check()));
     if (results.every(Boolean)) return;
     if (Date.now() - started >= timeoutMs) throw new DriverError("timeout", `Waited ${timeoutMs}ms without every condition holding.`);
-    await sleep(POLL_MS);
+    if (load !== "settled") await sleep(POLL_MS);
   }
 }
