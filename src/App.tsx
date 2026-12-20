@@ -99,6 +99,22 @@ import { useSessionEnded } from "@/lib/session-ended";
 import { PairPage } from "./pair/PairPage";
 import { AppPreviewPanel } from "@/components/published-apps/AppPreviewPanel";
 import { FilePreviewPanel } from "@/components/FilePreviewPanel";
+import { Batch1ControlPlanePage } from "@/components/Batch1ControlPlanePage";
+import { Batch2ControlPlanePage } from "@/components/Batch2ControlPlanePage";
+import { Batch3ControlPlanePage } from "@/components/Batch3ControlPlanePage";
+import { Batch4ControlPlanePage } from "@/components/Batch4ControlPlanePage";
+import { Batch5ControlPlanePage } from "@/components/Batch5ControlPlanePage";
+import { Batch6ControlPlanePage } from "@/components/Batch6ControlPlanePage";
+import { Batch7ControlPlanePage } from "@/components/Batch7ControlPlanePage";
+import { Batch8ControlPlanePage } from "@/components/Batch8ControlPlanePage";
+import { Batch9ControlPlanePage } from "@/components/Batch9ControlPlanePage";
+import { Batch10ControlPlanePage } from "@/components/Batch10ControlPlanePage";
+import { Batch11ControlPlanePage } from "@/components/Batch11ControlPlanePage";
+import { Batch12ControlPlanePage } from "@/components/Batch12ControlPlanePage";
+import { Batch13ControlPlanePage } from "@/components/Batch13ControlPlanePage";
+import { Batch14ControlPlanePage } from "@/components/Batch14ControlPlanePage";
+import { Batch15ControlPlanePage } from "@/components/Batch15ControlPlanePage";
+import { Batch16ControlPlanePage } from "@/components/Batch16ControlPlanePage";
 import { refreshPublishedApps } from "@/lib/own-published-apps";
 import { serverFetch } from "@/lib/relay-server";
 import { replaceUrl } from "@/lib/replace-url";
@@ -502,7 +518,39 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         data-look={framed ? "window" : undefined} className={framed ? "relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-t-[12px] rounded-bl-[12px] bg-app" : "contents"}>
       {framed && strips}
       <div className={framed ? "relative flex min-h-0 flex-1 overflow-x-clip" : "contents"}>
-      {activeView === "team-map" ? (
+      {typeof window !== "undefined" && window.location.pathname === "/core-control-plane" ? (
+        <Batch1ControlPlanePage />
+      ) : typeof window !== "undefined" && window.location.pathname === "/fleet-control-plane" ? (
+        <Batch2ControlPlanePage />
+      ) : typeof window !== "undefined" && window.location.pathname === "/telemetry-control-plane" ? (
+        <Batch3ControlPlanePage />
+      ) : typeof window !== "undefined" && window.location.pathname === "/sdk-storage-billing-control-plane" ? (
+        <Batch4ControlPlanePage />
+      ) : typeof window !== "undefined" && window.location.pathname === "/perf-collab-flags-control-plane" ? (
+        <Batch5ControlPlanePage />
+      ) : typeof window !== "undefined" && window.location.pathname === "/comms-sso-rag-voice-ocr-control-plane" ? (
+        <Batch6ControlPlanePage />
+      ) : typeof window !== "undefined" && window.location.pathname === "/sovereign-plugins-i18n-pwa-agent-control-plane" ? (
+        <Batch7ControlPlanePage />
+      ) : typeof window !== "undefined" && window.location.pathname === "/geo-federation-web-desktop-platform-control-plane" ? (
+        <Batch8ControlPlanePage />
+      ) : typeof window !== "undefined" && window.location.pathname === "/axtree-dag-heal-microvm-blindfill-control-plane" ? (
+        <Batch9ControlPlanePage />
+      ) : typeof window !== "undefined" && window.location.pathname === "/webrtc-proof-swarm-qa-har-control-plane" ? (
+        <Batch10ControlPlanePage />
+      ) : typeof window !== "undefined" && window.location.pathname === "/robots-profile-zod-shadow-guardrail-control-plane" ? (
+        <Batch11ControlPlanePage />
+      ) : typeof window !== "undefined" && window.location.pathname === "/qamatrix-cdp-mfa-sovereignvlm-checkpoint-control-plane" ? (
+        <Batch12ControlPlanePage />
+      ) : window.location.pathname === "/costbreaker-cdpgrid-quarantine-wcag-nlplaywright-control-plane" ? (
+        <Batch13ControlPlanePage />
+      ) : typeof window !== "undefined" && window.location.pathname === "/geoegress-idlesync-formrpa-submitguard-mcpv2-control-plane" ? (
+        <Batch14ControlPlanePage />
+      ) : typeof window !== "undefined" && window.location.pathname === "/companion-ipi-fairshare-captcha-tiler-control-plane" ? (
+        <Batch15ControlPlanePage />
+      ) : typeof window !== "undefined" && window.location.pathname === "/vault-hareval-snapshot-openweight-nlexec-control-plane" ? (
+        <Batch16ControlPlanePage />
+      ) : activeView === "team-map" ? (
         <TeamMapPage />
       ) : activeView === "files" ? (
         <FilesView />

@@ -430,3 +430,11 @@ lists every source file over 1,000 lines and only lets a count go down, and
 `scripts/testing/index-route-ratchet.test.ts` counts the route guards left in
 index.ts. A move changes no behaviour (review it with
 `git diff --color-moved=dimmed-zebra`); a behaviour change is its own PR.
+
+## 4-Layer Production PR & Verification Gate
+
+All feature PRs targeting `main` must comply with [`docs/engineering/verification.md`](docs/engineering/verification.md) and pass `.github/workflows/advance-grok-verification-gate.yml`:
+
+- Reference master trackers with `Part of #<issue> (<FEATURE_IDs>)` — never `Closes #1`, `Closes #6`, or `Closes #7`.
+- Include a `## Verification Evidence` section covering Layer 1 (SQLite migration + live repo), Layer 2 (real crypto & domain guards), Layer 3 (fail-closed `tenant-auth-guard` & dedicated Zod routes), and Layer 4 (mounted interactive UI & positive/negative regression tests).
+- Zero warnings from `oxlint --deny-warnings`, zero TypeScript errors, zero cross-layer import regressions (`node scripts/check-layer-imports.mjs`), and 100% passing Vitest JSON report (`node scripts/ci/verify-pr-evidence.mjs --test-report`).
