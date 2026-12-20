@@ -1,0 +1,9 @@
+# Repository Code Owners
+# Reviews from listed owners are required for matching paths.
+
+* @fgujhrejoanoiu-boop
+/server/security/ @fgujhrejoanoiu-boop
+/db/migrations/ @fgujhrejoanoiu-boop
+/.github/workflows/ @fgujhrejoanoiu-boop
+/scripts/ci/ @fgujhrejoanoiu-boop
+/docs/engineering/ @fgujhrejoanoiu-boop
