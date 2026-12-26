@@ -8,6 +8,7 @@ import {
   normalizeManagedComposioBrokerUrl,
   ownComposioKey,
   registerManagedComposio,
+  sameManagedComposioBroker,
 } from "./managed-composio.mjs";
 
 const TOKEN = "a".repeat(64);
@@ -22,13 +23,27 @@ describe("managed Composio desktop registration", () => {
     expect(managedComposioAccess("", { composioBrokerToken: TOKEN })).toBeNull();
   });
 
-  it("uses only a configured broker URL", () => {
-    expect(DEFAULT_MANAGED_COMPOSIO_BROKER_URL).toBe("");
+  it("uses the default service only in a shipped build (the packaged app, a Cloud home's image); an explicit URL wins", () => {
+    expect(DEFAULT_MANAGED_COMPOSIO_BROKER_URL).toMatch(/^https:\/\//);
     expect(managedComposioBrokerUrl(undefined, true)).toBe(DEFAULT_MANAGED_COMPOSIO_BROKER_URL);
     expect(managedComposioBrokerUrl("  ", true)).toBe(DEFAULT_MANAGED_COMPOSIO_BROKER_URL);
     expect(managedComposioBrokerUrl(undefined, false)).toBe("");
     expect(managedComposioBrokerUrl(" http://127.0.0.1:8787/ ", false)).toBe("http://127.0.0.1:8787");
     expect(managedComposioBrokerUrl("http://broker.example", true)).toBe("");
+  });
+
+  it("keeps the service on mcp.mausbot.com: every Grok Bot link people paste is made from this address", () => {
+    expect(DEFAULT_MANAGED_COMPOSIO_BROKER_URL).toBe("https://mcp.mausbot.com");
+  });
+
+  it("takes a token from the service's earlier workers.dev address as the same service's, and no other", () => {
+    const earlier = "https://openmausbot-composio.milindsoni201.workers.dev";
+    expect(sameManagedComposioBroker(earlier, DEFAULT_MANAGED_COMPOSIO_BROKER_URL)).toBe(true);
+    expect(sameManagedComposioBroker(`${DEFAULT_MANAGED_COMPOSIO_BROKER_URL}/`, earlier)).toBe(true);
+    expect(sameManagedComposioBroker("https://broker.example/", "https://broker.example")).toBe(true);
+    expect(sameManagedComposioBroker("https://other.example", DEFAULT_MANAGED_COMPOSIO_BROKER_URL)).toBe(false);
+    expect(sameManagedComposioBroker(earlier, "https://broker.example")).toBe(false);
+    expect(sameManagedComposioBroker("", DEFAULT_MANAGED_COMPOSIO_BROKER_URL)).toBe(false);
   });
 
   it("accepts HTTPS and loopback development brokers but rejects insecure remote URLs", async () => {
@@ -208,8 +223,8 @@ describe("keeping the desktop app off the managed service", () => {
     await expect(registerManagedComposio({ brokerUrl: managedComposioBrokerUrl(undefined, true), updateCredentials: vi.fn() })).resolves.toBeUndefined();
   });
 
-  it("a configured service stays enabled when the disable switch is off", () => {
+  it("any other value of the switch leaves the service on", () => {
     vi.stubEnv("OMB_COMPOSIO_BROKER", "on");
-    expect(managedComposioBrokerUrl("https://broker.example")).toBe("https://broker.example");
+    expect(managedComposioBrokerUrl(undefined, true)).toBe(DEFAULT_MANAGED_COMPOSIO_BROKER_URL);
   });
 });

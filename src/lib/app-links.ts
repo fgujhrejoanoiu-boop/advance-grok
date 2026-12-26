@@ -1,17 +1,19 @@
-export const APP_NAME = "Advance Grok";
-export const APP_REPOSITORY = "https://github.com/fgujhrejoanoiu-boop/advance-grok";
+export const APP_NAME = "OpenMausBot";
+export const APP_REPOSITORY = "https://github.com/milind-soni/OpenMausBot";
 export const DOCS_URL = `${APP_REPOSITORY}/tree/main/docs`;
 export const HELP_CENTER_URL = DOCS_URL;
 export const APPROVAL_LEVELS_URL = `${APP_REPOSITORY}/blob/main/docs/approval-levels.md`;
-export const PASSKEY_HELP_URL = "https://github.com/fgujhrejoanoiu-boop/advance-grok";
-/** What "Share usage data and fetch website icons" and "Daily check-in" send, and every host the app contacts. */
-export const PRIVACY_DOCS_URL = "https://github.com/fgujhrejoanoiu-boop/advance-grok";
-export const FEEDBACK_URL = "https://github.com/fgujhrejoanoiu-boop/advance-grok/issues";
+export const PASSKEY_HELP_URL = "https://docs.openmausbot.com/docs/troubleshooting/google-sign-in-cloud-browser";
+export const NOTES_CHANGED_HELP_URL = "https://docs.openmausbot.com/docs/troubleshooting/notes-changed-card";
+/** What "Share usage data" and "Daily check-in" send, and every host the app contacts. */
+export const PRIVACY_DOCS_URL = "https://docs.openmausbot.com/docs/security/analytics";
+export const FEEDBACK_URL = "https://discord.gg/9Wb8MEpXRs";
 export const RELEASES_URL = `${APP_REPOSITORY}/releases`;
-export const PRICING_URL = "https://github.com/fgujhrejoanoiu-boop/advance-grok";
+export const PRICING_URL = "https://www.openmausbot.com/pricing";
 /** The website's Team plans: `#teams` opens the pricing page on its Team tab. */
 export const TEAM_PLANS_URL = `${PRICING_URL}#teams`;
-export const CLOUD_PLAN_URL = import.meta.env.VITE_ADVANCE_GROK_CLOUD_URL ? `${import.meta.env.VITE_ADVANCE_GROK_CLOUD_URL}/cloud` : DOCS_URL;
+export const CLOUD_PLAN_URL = "https://cloud.openmausbot.com/cloud";
+export const SDK_PLAN_URL = "https://mausbot.com/enterprise";
 /** The Admin's team People page (openmaus-cloud docs/team-seats.md): people, seats and roles are managed there, never in
  * the app. `invite` opens its invite box (Owner and Admins); `seats` its seat stepper (the Owner, whose card pays). */
 export const TEAM_PEOPLE_PAGES = { invite: "people?do=invite", seats: "people?do=seats" } as const;
@@ -20,7 +22,7 @@ export function teamPeoplePage(team: { id: string; cloudPage?: string } | null |
   const base = serverBase(team?.cloudPage);
   return team && base ? `${base}/team/${encodeURIComponent(team.id)}/${TEAM_PEOPLE_PAGES[open]}` : null;
 }
-/** The team's admin pages on Advance Grok Cloud: people, apps, usage, rules and settings. */
+/** The team's admin pages on MausBot Cloud: people, apps, usage, rules and settings. */
 export function teamAdminPage(team: { id: string; cloudPage?: string } | null | undefined): string | null {
   const base = serverBase(team?.cloudPage);
   return team && base ? `${base}/team/${encodeURIComponent(team.id)}` : null;
@@ -76,10 +78,38 @@ export async function openExternalLink(url: string): Promise<void> {
   if (safe) window.open(safe, "_blank", "noopener,noreferrer");
 }
 
+const OBSIDIAN_NOTE_FIELDS = new Set(["vault", "file"]);
+
+/** The desktop app's Obsidian rule (electron/app-permissions.mjs `obsidianNoteUrl`), for a browser page: only `open` with
+ * a vault and a file inside it. Obsidian's other actions (new, search, Advanced URI's commandid) can write notes or run
+ * commands; an absolute `path` or a `..` escapes the vault. */
+function obsidianNoteLink(rawUrl: string): string | null {
+  if (/\p{Cc}/u.test(rawUrl)) return null;
+  let url: URL;
+  try { url = new URL(rawUrl); } catch { return null; }
+  if (url.protocol !== "obsidian:" || url.host !== "open" || url.pathname !== "" || url.username || url.password || url.port || url.hash) return null;
+  if (url.search.includes("+")) return null;
+  const fields = new Map<string, string>();
+  const query = url.search.slice(1);
+  for (const pair of query ? query.split("&") : []) {
+    const parts = pair.split("=");
+    let name: string, value: string;
+    try { [name, value] = parts.map(decodeURIComponent); } catch { return null; }
+    if (parts.length !== 2 || !OBSIDIAN_NOTE_FIELDS.has(name!) || fields.has(name!)) return null;
+    if (!value!.trim() || /\p{Cc}/u.test(value!)) return null;
+    fields.set(name!, value!);
+  }
+  if (!fields.has("vault")) return null;
+  const file = fields.get("file");
+  if (file !== undefined && (/^(?:[\\/~]|[a-zA-Z]:)/.test(file) || file.split(/[\\/]/).includes(".."))) return null;
+  return url.toString();
+}
+
 /** A link this page may open: a web address (a path resolves against the page, as `window.open` would), or `mailto:` and
- * `obsidian:` as the desktop app allows. */
+ * an Obsidian note link as the desktop app allows. */
 function browserLink(url: string): string | null {
-  if (/^\s*(?:mailto|obsidian):/i.test(url)) return url.trim();
+  if (/^\s*mailto:/i.test(url)) return url.trim();
+  if (/^\s*obsidian:/i.test(url)) return obsidianNoteLink(url.trim());
   try {
     return safeHttpUrl(new URL(url, window.location?.href).href);
   } catch {

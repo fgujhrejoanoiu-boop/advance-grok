@@ -1,13 +1,13 @@
-# Self-hosting the Advance Grok server
+# Self-hosting the MausBot server
 
-To keep Advance Grok and its agents on your current computer and use a VPS only as a
+To keep MausBot and its agents on your current computer and use a VPS only as a
 bot’s remote desktop, see [Bring Your Own VPS](byo-vps.md) and the
 [published setup guide](https://docs.openmausbot.com/docs/computers/byo-vps).
 
 Run the server on a machine you control (a VPS, a home server, a Mac mini in a
 closet). Then connect the desktop app, browsers and phones to it. Every path
 below ends the same way: the server prints **one link**, and you paste it into
-Advance Grok under **＋ → Connect to another computer**.
+MausBot under **＋ → Connect to another computer**.
 
 > **Security first:** the server listens on `127.0.0.1:8799`, and a program on
 > that machine counts as its owner. Never forward that port yourself. Let one
@@ -57,7 +57,7 @@ Every step is safe to run again: setting the same machine up again repairs it,
 and **Update** on its row installs this app's version beside the old one,
 switches over, and goes back to the old one if the new one doesn't start.
 **Uninstall** stops and removes the service and the program; your data stays
-in `~/.openmausbot-server/data`. If Advance Grok already runs on that machine on
+in `~/.openmausbot-server/data`. If MausBot already runs on that machine on
 port 8799 (started by hand), the app connects to it as it is.
 
 Advanced mode adds the SSH port, the server port and the install folder, and
@@ -81,7 +81,7 @@ Alpine, a machine without a systemd user session, or Docker and a domain.
 | Tailscale on the server and your devices | `npx openmausbot serve --tailscale` | `https://<machine>.<tailnet>.ts.net/pair#code=…` |
 | Only this network (home or office) | `npx openmausbot serve --lan` | `http://192.168.1.20:8799/pair#code=…` |
 | Nothing at all | `npx openmausbot account login`, then `npx openmausbot serve --tunnel` | `https://c-….openmausbot.com/pair#code=…` |
-| Only the phone app, from anywhere (a machine with no tunnel address, for now) | `npx openmausbot login --relay`, then `npx openmausbot serve --relay` | a QR for the Advance Grok app ([Advance Grok Relay](phone-relay-server.md)) |
+| Only the phone app, from anywhere (a machine with no tunnel address, for now) | `npx openmausbot login --relay`, then `npx openmausbot serve --relay` | a QR for the MausBot app ([MausBot Relay](phone-relay-server.md)) |
 
 `--lan` can be added to any of the others. Plain `http://` is only for a
 private network: the desktop app accepts it on LAN addresses, Tailscale
@@ -102,7 +102,7 @@ npx openmausbot serve --public-url https://maus.example.com  # or --domain, --ta
 In a terminal, `serve` checks the address and prints one pairing block:
 
 ```
-Advance Grok 0.1.147 · server "hetzner-1"
+MausBot 0.1.147 · server "hetzner-1"
 data: /home/maus/.openmausbot
 Reach    https://maus.example.com   ✓ answers as this server (11:04)
 
@@ -110,7 +110,7 @@ Pairing code   7KQ2-M9XD-H4TP   works once, until 11:14 · everything
 Link           https://maus.example.com/pair#code=7KQ2-M9XD-H4TP
 
   Desktop app   ＋ → Connect to another computer, paste the link
-  Phone         scan with your camera or the Advance Grok app
+  Phone         scan with your camera or the MausBot app
 
   ▄▄▄▄▄▄▄ ▄ ▄▄ ▄▄▄▄▄▄▄   (QR of the link)
 For a phone (chat and approvals only)   npx openmausbot pair --phone
@@ -122,10 +122,10 @@ Each way in has its own Reach line:
 
 - `--lan`: `http://192.168.1.20:8799   this network only, not encrypted`
 - `--tailscale`: `… · your tailnet`
-- `--tunnel`: `… · Advance Grok web address`
+- `--tunnel`: `… · MausBot web address`
 
-Paste the link into Advance Grok: **＋ → Connect to another computer**. The sheet names the
-server it found ("✓ hetzner-1 · Advance Grok 0.1.147 · HTTPS"), and **Connect to
+Paste the link into MausBot: **＋ → Connect to another computer**. The sheet names the
+server it found ("✓ hetzner-1 · MausBot 0.1.147 · HTTPS"), and **Connect to
 hetzner-1** finishes. You can also type the address (`maus.example.com`,
 `192.168.1.20:8799`) and the pairing code in their own fields.
 
@@ -174,11 +174,11 @@ would answer the whole internet over plain http. More options are in
 ### Docker with your own domain
 
 On a fresh Ubuntu 22.04 or 24.04 server (x86-64), one command checks the
-server, installs Advance Grok under `/opt/openmausbot` and ends with HTTPS on your
+server, installs MausBot under `/opt/openmausbot` and ends with HTTPS on your
 domain:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/fgujhrejoanoiu-boop/advance-grok/main/deploy/install.sh | sudo sh -s -- --domain maus.example.com
+curl -fsSL https://raw.githubusercontent.com/milind-soni/OpenMausBot/main/deploy/install.sh | sudo sh -s -- --domain maus.example.com
 cd /opt/openmausbot && sudo docker compose exec omb openmausbot pair   # Link https://<DOMAIN>/pair#code=…
 ```
 
@@ -193,7 +193,7 @@ kept in `/opt/openmausbot/.env`). Save the licence in a file first, so it does
 not end up in your shell history; the installer says whether it was accepted:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/fgujhrejoanoiu-boop/advance-grok/main/deploy/install.sh | sudo OMB_LICENSE_KEY="$(cat licence.txt)" sh -s -- --domain maus.example.com
+curl -fsSL https://raw.githubusercontent.com/milind-soni/OpenMausBot/main/deploy/install.sh | sudo OMB_LICENSE_KEY="$(cat licence.txt)" sh -s -- --domain maus.example.com
 ```
 
 Or put it in later, with no restart: the server also reads `license.key` in
@@ -207,13 +207,17 @@ When several licences are on offer (`license.key`, `OMB_LICENSE_KEY`, and the
 copy the server keeps of the last one it accepted, `license.last-good`), the
 one issued last wins. A file that is broken, missing or older never takes away
 the licence in force, not even across a restart: it is logged once, and the
-licence stays until its 14-day grace ends. To remove a licence, delete
+licence stays until its 14-day grace ends. When a licence renews itself, the
+new one is saved in `license.last-good`, not in `license.key`: after the first
+renewal that is your current licence, so back up or move both files. If
+`license.last-good` is lost, download the licence again from your MausBot
+account and put it in as above. To remove a licence, delete
 `license.key` and `license.last-good`, unset `OMB_LICENSE_KEY`, and restart.
 
 By hand, on any system with Docker:
 
 ```sh
-git clone https://github.com/fgujhrejoanoiu-boop/advance-grok && cd OpenMausBot/deploy
+git clone https://github.com/milind-soni/OpenMausBot && cd OpenMausBot/deploy
 cp .env.example .env                          # set DOMAIN (and ENGINES)
 docker compose pull omb && docker compose up -d
 docker compose exec omb openmausbot pair      # Link https://<DOMAIN>/pair#code=…
@@ -257,7 +261,7 @@ without `sudo`, installs the published server image as your user's systemd
 service:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/fgujhrejoanoiu-boop/advance-grok/main/deploy/podman/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/milind-soni/OpenMausBot/main/deploy/podman/install.sh | sh
 podman exec -it openmausbot openmausbot pair      # a code, and a sign-in link for this machine's browser
 ```
 
@@ -348,7 +352,7 @@ copy of the data the last update kept is a Podman volume:
 #### Local VM desktops on the Podman service
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/fgujhrejoanoiu-boop/advance-grok/main/deploy/podman/install.sh | sh -s -- --local-vm
+curl -fsSL https://raw.githubusercontent.com/milind-soni/OpenMausBot/main/deploy/podman/install.sh | sh -s -- --local-vm
 ```
 
 It starts your user's Podman socket (`systemctl --user enable --now
@@ -356,7 +360,7 @@ podman.socket`), places the Podman client the server uses
 (`podman-remote` 5.8.3, checksum-pinned, in `~/.local/share/openmausbot/bin`)
 and mounts both into the service. Each bot's desktop is then a container of
 your user's Podman, beside the server's, and its folder stays in the data
-folder. It needs a Advance Grok version that has `--local-vm` (update first), and
+folder. It needs a MausBot version that has `--local-vm` (update first), and
 does not work on SELinux hosts yet. Later runs keep it on; `--no-local-vm`
 takes it out and prints how to remove desktops still running. On a machine
 without outbound HTTPS to GitHub, name a copy of that client with
@@ -388,17 +392,17 @@ image and opening a desktop through it have not been run there yet.
 | "This points at this computer (127.0.0.1), not at the server." | A link to `127.0.0.1` or `localhost`, which is the computer you're on. | Use the address other devices reach the server at: run `openmausbot pair` on the server, or choose a way in. |
 | "Can't reach 192.168.1.20:8799. Check the server is running and reachable from this computer." | Nothing answers there. | Start it with a way in (`serve --lan` for this network), and check a firewall allows the port. |
 | "maus.example.com doesn't exist yet." / "…certificate isn't valid yet." | DNS or the certificate isn't ready. | Wait for the DNS record, or give a new server a minute. |
-| "That address answers, but it isn't a Advance Grok server." | Something else answers there, often a proxy pointing at the wrong port. | Point it at `http://127.0.0.1:8799`. |
+| "That address answers, but it isn't a MausBot server." | Something else answers there, often a proxy pointing at the wrong port. | Point it at `http://127.0.0.1:8799`. |
 | "That's a sign-in code from an email…" / "That code is for the phone app…" / "That's a script key…" | The wrong kind of code. | On the server, run `openmausbot pair` for a 12-character pairing code. |
 | "Too many wrong codes. Try again at 11:19." | Five wrong codes in five minutes from one address. | Wait until then, or make a new code. |
 | `Reach    ✗ https://… doesn't reach this server (connection refused).` | Your tunnel or proxy doesn't reach port 8799. | Point it at `http://127.0.0.1:8799`, then run `openmausbot account status`. |
-| `Reach    ✗ https://… answers as a different server.` | The address leads to another Advance Grok server. | Point the tunnel at this machine's port. |
+| `Reach    ✗ https://… answers as a different server.` | The address leads to another MausBot server. | Point the tunnel at this machine's port. |
 | `Reach    … https://… doesn't answer yet` (`--domain`) | DNS isn't pointing here yet, or ports 80 and 443 are closed. | Fix the A record and open the ports; the certificate follows. |
 | `--lan: this machine has no private network address…` | A VPS with only a public address. | Use `--public-url`, `--domain` or `--tailscale`. |
 | `tailscale: HTTPS certificates are off for this tailnet, so this server listens on http://…` | Tailscale can't serve HTTPS yet, so the server listens on its own tailnet address. It works, and only your tailnet reaches it. | For an `https://` address, turn on HTTPS certificates at https://login.tailscale.com/admin/dns, then run `serve --tailscale` again. |
-| `No Advance Grok server is running here. Start it: … serve` | `pair` found no server on this port. | Start it, or pass the server's `--port` and `--data-dir`. |
+| `No MausBot server is running here. Start it: … serve` | `pair` found no server on this port. | Start it, or pass the server's `--port` and `--data-dir`. |
 | `Get a pairing code: openmausbot pair` and no code | The server runs as a service or under `docker compose logs`, where codes stay out of logs. | Run that command in a terminal. |
-| "This shared server takes no pairing commands from this machine." | The server runs with `OMB_LOOPBACK_TRUST=service`. | Let people sign in with their email (`openmausbot access add you@example.com`), or pair from a signed-in admin's Settings. |
+| "This shared server takes no pairing commands from this machine." | The server runs with `OMB_LOOPBACK_TRUST=service`. | Let people sign in with their email (`openmausbot access add you@example.com`), give the command an admin's token (`openmausbot pair --token-file FILE`), or pair from a signed-in admin's Settings. |
 
 ## Reference
 
@@ -429,6 +433,20 @@ Runs fully on a server:
 Desktop-only for now (needs the Mac/Linux app):
 
 - dictation/voice, controlling the host desktop
+
+### Show and tell on a Mac connected to a Linux server
+
+If **Show and tell** is missing from Settings, check the Mac app version
+first. Version 0.1.216 doesn't offer it for self-hosted servers. Update
+the Mac app to 0.1.217 or later.
+
+1. In the Mac app, select your server using its HTTPS address at the site
+   root (for example, `https://bots.example.com/`).
+2. Sign in to the server. A public page or a guest session won't work.
+3. Check with the server administrator that `features.pointAndAsk` is
+   `true` in the server's configuration.
+4. Turn on **Show and tell** in the Mac app's Settings. If macOS asks
+   for Accessibility access, grant it to the app on your Mac.
 
 ## Ways in, in detail
 
@@ -462,7 +480,7 @@ too.
   this user, the server listens on this machine's own tailnet addresses at
   `http://<name>:<port>` and answers only tailnet peers that use that exact
   name. Otherwise `serve` checks that
-  no other Advance Grok server already answers on this machine's name. Then it
+  no other MausBot server already answers on this machine's name. Then it
   runs `tailscale serve --https=443 http://127.0.0.1:8799` in the foreground,
   so the share ends when `serve` stops. If something already holds 443 in
   `tailscale serve`, it uses 8443 (then 10000), and when the computer has a
@@ -589,13 +607,13 @@ Requirements: Docker with Compose, a DNS name pointing at the machine, and
 ports 80/443 open.
 
 ```sh
-git clone https://github.com/fgujhrejoanoiu-boop/advance-grok && cd OpenMausBot/deploy
+git clone https://github.com/milind-soni/OpenMausBot && cd OpenMausBot/deploy
 cp .env.example .env            # set DOMAIN
 docker compose pull omb && docker compose up -d
 ```
 
 That starts the image CI publishes on every `main` push
-(`ghcr.io/fgujhrejoanoiu-boop/advance-grok:latest`; each release is also tagged `v…`,
+(`ghcr.io/milind-soni/openmausbot:latest`; each release is also tagged `v…`,
 and the one our own Clouds have run for 48 hours is `stable`). Move to the
 stable version right away with `./update.sh`, which pins it by digest in
 `.env`. To build from your checkout instead: `docker compose up -d --build`. The
@@ -611,7 +629,7 @@ docker compose exec omb claude                       # each CLI you listed in EN
 docker compose exec omb openmausbot pair             # prints a code, a link and a QR
 ```
 
-Paste the link (`https://<DOMAIN>/pair#code=…`) into Advance Grok under **＋ →
+Paste the link (`https://<DOMAIN>/pair#code=…`) into MausBot under **＋ →
 Connect to another computer**, or open it in a browser, and it is paired; see "Using it from your computer" for what a session is. Webhook
 URLs (`https://<DOMAIN>/hooks/wh_…`) work without a session, and that is the
 base the app prints on new hooks because the stack sets
@@ -657,7 +675,7 @@ docker compose build --build-arg CHROME_CACHE_TAG=$(date +%F) omb && docker comp
 
 These platforms run the image's own command, with no `--init`, and usually
 with a 64 MB `/dev/shm` and a limit on how many processes the container may
-hold. The server image (`ghcr.io/fgujhrejoanoiu-boop/advance-grok`) is built for that:
+hold. The server image (`ghcr.io/milind-soni/openmausbot`) is built for that:
 
 - **It brings its own init.** tini is the image's entrypoint and collects
   the processes that bots' engines, browsers and shell commands leave behind.
@@ -669,7 +687,7 @@ hold. The server image (`ghcr.io/fgujhrejoanoiu-boop/advance-grok`) is built for
   init of the platform's own on top (`docker run --init`, Compose's
   `init: true`) does no harm. A command you give the container runs as
   written, so start it with `openmausbot …` or `node …`
-  (`docker run --rm ghcr.io/fgujhrejoanoiu-boop/advance-grok openmausbot --version`):
+  (`docker run --rm ghcr.io/milind-soni/openmausbot openmausbot --version`):
   a bare `--version` or `dist-server/openmausbot.js`, which older images
   passed on to Node, no longer starts.
 - **Chrome does not need a larger `/dev/shm`.** Where `/dev/shm` is under
@@ -677,7 +695,7 @@ hold. The server image (`ghcr.io/fgujhrejoanoiu-boop/advance-grok`) is built for
   nothing to set. `/tmp` is slower, and where it is itself in memory (Cloud
   Run) it counts against the container's memory limit; a 512 MB `/dev/shm`,
   where your platform lets you set one, avoids both.
-- **Mount a volume at `/data`.** Engine sign-ins and all of Advance Grok's
+- **Mount a volume at `/data`.** Engine sign-ins and all of OpenMausBot's
   state live there.
 - **Give the platform a way in.** The server listens on `127.0.0.1` inside
   the container, which a proxy outside the container cannot reach. Any one
@@ -775,8 +793,16 @@ The worked-out number is the smaller of two: the memory limit less a tenth
 (at least 320 MB), divided by 700 MB for an engine; and the process limit
 less a tenth (at least 32) and 40 for the server, divided by 60. A 4 GB
 container runs 5 turns at once, an 8 GB one 10; a process limit of 512 allows
-7, 1,024 allows 14, 4,096 allows 60. The desktop app never uses this setting,
-and a Advance Grok Cloud keeps its own rules.
+7, 1,024 allows 14, 4,096 allows 60. A MausBot Cloud keeps its own rules.
+
+**Desktop app.** Set `OMB_TURNS_MAX_RUNNING` to a positive whole number
+before launching the app to limit simultaneous turns across bots. Drivers
+that use the turn queue, including Claude, wait for a place even on a warm
+session or in a burst. A turn waiting on a hand-off gives up its place so
+the other bot can run even with a limit of one. These drivers skip starting
+engines ahead of a turn. Idle engines and browsers can still use memory.
+Desktop memory checks and idle settings stay the same. Unset, `auto`,
+`off`, zero and invalid values leave the limit off.
 
 On Kubernetes a pod's process limit (`podPidsLimit`) is set above the
 container, where the server cannot read it. The server then learns it from
@@ -801,6 +827,17 @@ turns that waited, starts the system refused by error code, engines that
 never came up, and processes that had to be force-stopped or outlived their
 turn. It holds numbers and fixed words only: no command line, path, bot name
 or message.
+
+**Memory pressure, reported only.** `MemAvailable` counts file cache the
+working set still needs, so a machine can be stalling on memory while that
+number looks free. The server also watches the kernel's memory pressure
+(`some` and `full`, averaged over ten seconds, the container's own where it
+has them). It counts pressure as high from `some` 50% or `full` 20%, and as
+eased once both are below half of that. Nothing waits on it: it logs one line
+when pressure turns high and one when it eases, with how many new engines
+started meanwhile beside other work. `GET /api/diagnostics/memory-pressure`
+(admin only) answers with the turns running and waiting, the idle engines
+kept, the pressure now, and counts since start. Numbers only.
 
 **Per bot.** The same report carries each bot's share, taken from the same
 process list (no extra work per bot): its processes, threads, resident memory
@@ -852,13 +889,32 @@ provider that hosts it, not in this container, so its desktop and browser
 use none of the container's processes or memory. Only the built-in browser
 described above runs here.
 
+## How many bots
+
+A workspace holds at most 100 bots (bots in the archive count too), the same
+as every MausBot Cloud plan. On your own server, set `OMB_MAX_WORKSPACE_BOTS`
+to a whole number from 100 to 10000 and restart to raise that; with Docker
+Compose, put it in `.env`. A larger number gives 10000. Anything else (a
+number below 100, a decimal, a word) keeps 100, and the server logs one line
+saying so.
+
+The limit is checked only when a bot is made (a new bot, a package import, a
+Chief's setup). Lowering it later, or removing the setting, never hides or
+removes a bot: the workspace keeps every bot it has and makes no new one until
+it is below the limit again.
+
+Only a self-hosted server reads this setting. A MausBot Cloud (a Cloud home or
+a Cloud team machine) and a hosted workspace (any of `OMB_ADMIN_URL`,
+`OMB_ADMIN_WORKSPACE` or `OMB_ADMIN_MEMBERSHIP` set) keep 100 and log one line
+that they ignored it.
+
 ## From source
 
 Requirements: Node 24+, pnpm, and at least one agent CLI installed and
 signed in on the server.
 
 ```sh
-git clone https://github.com/fgujhrejoanoiu-boop/advance-grok && cd Advance Grok
+git clone https://github.com/milind-soni/OpenMausBot && cd OpenMausBot
 pnpm install
 
 # choose where data lives and start the server
@@ -926,7 +982,7 @@ Like `opencode` in a terminal, it reads provider keys from its environment
 (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`,
 `KIMI_API_KEY`, `MOONSHOT_API_KEY`, `MINIMAX_API_KEY`) and offers those
 providers' models, billed to that key. It does so only where the server's
-environment is one person's own: never on Advance Grok Cloud, a hosted team
+environment is one person's own: never on MausBot Cloud, a hosted team
 workspace, an organisation-managed desktop, or a server whose sign-in list
 lets other people in (users, more than one admin, or a whole domain).
 Providers added with `opencode auth login` work everywhere.
@@ -996,6 +1052,12 @@ On a hosted server, the engine CLIs sign in from Settings → AI → Providers:
   configuration directory, confirmed with `claude auth status`, so a different
   person can sign in with their own subscription. Stop running Claude tasks
   before switching accounts: signing out does not cancel them.
+- **Mistral Vibe**: the built-in provider opens the browser on the computer
+  running OpenMausBot, not on a paired phone or remote computer. If the
+  server has no browser, ask the workspace owner about configuring a
+  **Mistral API key** in **Settings → AI**. API usage may be billed separately
+  from a personal Vibe subscription. The workspace key also applies to
+  other built-in Vibe instances without a key of their own.
 
 ## Using it from your computer
 
@@ -1021,7 +1083,7 @@ From the **desktop app**, choose **＋ → Connect to another computer** and pas
 link. You can also type the address (`maus.example.com`,
 `192.168.1.20:8799`, a `*.ts.net` name) and the pairing code in its own
 field. The sheet looks the address up and names what it found, for example
-"✓ hetzner-1 · Advance Grok 0.1.147 · HTTPS". A bare address tries https first,
+"✓ hetzner-1 · MausBot 0.1.147 · HTTPS". A bare address tries https first,
 then plain http when the address is private. Plain http works only on a
 private network (LAN addresses, Tailscale's 100.64/10 and `*.ts.net`,
 `*.local`); a public http address is refused with what to do instead.
@@ -1047,8 +1109,8 @@ asks once more in a native window, since that page comes from the server). On
 a Mac, macOS asks for Accessibility and Screen Recording the first time; on
 Windows there is nothing more. Folders and the terminal are added with
 **Choose what it can use**; the switch turns it off at once, and the menu bar's
-or tray's Advance Grok item pauses it with your Clouds. See
-`apps/docs/content/docs/computers/lend-to-your-server.mdx`. The server needs nothing turned on:
+or tray's MausBot item pauses it with your Clouds. See
+`apps/docs/content/docs/self-hosting/this-computer.mdx`. The server needs nothing turned on:
 it takes a computer from its owner's pairings only, and a phone code or another
 person's pairing is never asked. Set `features.sharedComputers` to `false` in the
 server's config to turn this off, or to `true` to let every paired session lend
@@ -1072,8 +1134,11 @@ computer stops for good, the rest goes, both sides are checked, and the server
 switches on what was on here, so no routine ever runs twice. The account area
 says how it goes, and after a day of failing it says the move needs you, with
 Try again. Afterwards the server is what the window opens, and this computer
-works for it by itself as it does for My Cloud: no access dialog, only the
-menu bar's item with Pause.
+works for it by itself as it does for My Cloud: no access dialog, only Pause.
+**Pause** is in the menu bar's or tray's MausBot item, and under the server's row
+in **Settings → This app → Your computers**; it stops every server and Cloud
+until you resume. **Resume** pressed on the server's own page asks first in a
+native window.
 
 Until then, a bot that asks for a teammate living in your other place says where
 that teammate lives and how to bring them together, instead of only that it
@@ -1086,10 +1151,9 @@ People). A server other people sign in to keeps the explicit **Share this
 computer?** flow above, and its bots stay where they are. Both sides need this
 release: an older server says to update it first.
 
-**Linking the server with your other places (preview, off by default).** With
-`allPlaces` and `placesWorkTogether` on in the desktop app's own `config.json`
-([feature-flags.md](feature-flags.md)), the app links a server that is yours
-alone beside My Cloud instead of moving bots: their bots stay where they are
+**Linking the server with your other places.** The desktop app links a server
+that is yours alone beside My Cloud instead of moving bots
+([multi-device.md](multi-device.md)): their bots stay where they are
 and hand each other work, and the server links My Cloud itself so that works
 with your computer closed. The server needs this release (its
 `/.well-known/openmausbot/environment` says `capabilities.botLink` 3, and
@@ -1113,7 +1177,7 @@ To move by hand instead, export a backup from this computer in **Settings →
 Import & export → Export backup**, then import it on the server in **Settings → Import & export
 → Import backup**. API keys, engine sign-ins and paired devices stay where they
 are on both sides; routines arrive paused. An older desktop app's **Copy this
-computer here** is answered with "Update Advance Grok to bring your bots here by
+computer here** is answered with "Update OpenMausBot to bring your bots here by
 itself."
 
 Only conversations you start yourself on that server can use what you share;
@@ -1153,8 +1217,10 @@ event stream, because `EventSource` cannot set headers:
 
 `GET /.well-known/openmausbot/environment` is public and tells a client what
 it is talking to: a stable `environmentId`, the label, the version and
-capabilities. Saved connections check the id so a reused address that now
-points at a different server is refused loudly.
+capabilities. A caller not signed in gets no host name (an unnamed server's
+label is "") and no operating system (`platform`). Saved connections check
+the id so a reused address that now points at a different server is refused
+loudly.
 
 An SSH tunnel still works, and is the right answer when the server has no
 address of its own:
@@ -1194,7 +1260,7 @@ server at all.
 For development, `pnpm dev:server` sets `OMB_DEV_TRUST_LOCAL_BROWSER=1`, so a
 browser on Vite's dev page (`pnpm dev`) is the owner as before. The server
 honours it only when it runs from source with owner trust, logs a warning, and
-ignores it in a build, the desktop app, a hosted workspace and Advance Grok Cloud.
+ignores it in a build, the desktop app, a hosted workspace and MausBot Cloud.
 Run `OMB_DEV_TRUST_LOCAL_BROWSER=0 pnpm dev:server` to try the sign-in.
 
 ### Loopback trust: owner or service
@@ -1229,7 +1295,7 @@ Set `OMB_LOOPBACK_TRUST=service` on a self-hosted server people share (with
 an email sign-in list, say), or `OMB_LOOPBACK_TRUST=owner` to opt a hosted
 workspace back into the old behaviour (the log then warns). Any other value
 means `service`. The desktop app ignores the setting: its local changes
-already need the app's own per-launch capability. Advance Grok Cloud ignores
+already need the app's own per-launch capability. MausBot Cloud ignores
 it too and is always `service` (docs/cloud-pro.md).
 
 With `service` on a self-hosted server:
@@ -1241,27 +1307,33 @@ With `service` on a self-hosted server:
   the server refuses one anyway, `serve` says why and keeps running. Not in
   a terminal (a service), it prints no code and points at email sign-in.
 - `openmausbot pair` and `openmausbot devices`, run later from another
-  terminal, are refused like any other admin change and say so. Pair from
-  the server's Settings while signed in as an admin, or let people sign
-  in with their email (`openmausbot access add you@example.com`, which edits
-  the sign-in list on disk).
+  terminal, are refused like any other admin change and say so. Give them an
+  admin's token (`openmausbot pair --token-file FILE`), pair from the
+  server's Settings while signed in as an admin, or let people sign in with
+  their email (`openmausbot access add you@example.com`, which edits the
+  sign-in list on disk).
 - A browser on an SSH tunnel gets the sign-in page instead of the app.
 - The MCP server script works with `OPENMAUSBOT_TOKEN` set to a paired session.
+- It closes the server's routes to a bot's shell, not its files. Without the
+  bots' sandbox ([bot-box.md](bot-box.md)) that shell runs as the server's own
+  user, so it can still read the settings and add a sign-in of its own.
 
-**What `service` does not close yet.** Any bot's shell can still do
-everything the Slack worker does, and on a shared workspace that is a real
-gap: it can post into any bot's thread through the guarded route, including
-an existing Full-access thread (`expectedApprovalMode: "full"`), and while
-shared Full access is on it can open new Full-access threads. Either way the
-work runs with Full access and no card, so a user who can talk to a bot
-can get Full access through it. It can also stop a request and decline a
-card. It cannot approve a card, change settings, keys, people or sessions,
-or loosen a bot's permissions. The planned fix is a relay token that only
-the Slack worker holds, so these routes stop answering session-less loopback
-at all; until then, turn shared Full access on only where every user may
-have Full access. Files the server's user owns (`config.json`, the engine's
-environment) are also still readable from a bot's shell; that needs a
-second user for engines, a separate change.
+**Slack worker relay token.** The worker's five mutation routes (POST
+`/api/bots/:id/tasks`, POST `/api/bots/:id/messages/guarded`, POST
+`/api/bots/:id/requests/:id/interrupt`, DELETE `/api/bots/:id/queue/:id`,
+POST `/api/threads/:id/respond`) stay open to any session-less loopback
+caller under `service` until `OMB_SLACK_RELAY_TOKEN` is set. Set it to a
+value only the worker holds, then update the worker to send that value in
+the `x-openmausbot-relay-token` header — **the header must be sent before
+the server enables the variable**, otherwise those calls start answering
+403. The server reads the variable once at start-up and removes it from
+its own environment afterwards, so engines it starts do not inherit it.
+With no token set, nothing changes. Read-only `SERVICE_ALLOW` routes and
+`/api/internal/*` are unaffected by the token, as are real sessions
+(pairing, email sign-in), owner trust and the desktop app. Files the
+server's user owns (`config.json`, the engine's environment) are still
+readable from a bot's shell; that needs a second user for engines, a
+separate change.
 
 ## Sign in with your email
 
@@ -1295,7 +1367,7 @@ is bootstrapped; while it does, Settings refuses to change that list and says
 which variable to change instead. One that is empty, as `.env.example` and the
 Compose files leave them, leaves the list to Settings.
 
-The code itself comes from `accounts.openmausbot.com`, the Advance Grok
+The code itself comes from `accounts.openmausbot.com`, the OpenMausBot
 account service, so your server needs no email credentials. Your server asks
 it to send the code, checks the answer, and then issues its own session
 cookie: the browser only ever talks to your server, and who is welcome is
@@ -1304,12 +1376,12 @@ their own: ten in a minute from one address pause sign-in there for a minute. Se
 `openmausbot devices` and can be revoked the same way.
 
 To send the codes through your own mail server instead, so nobody signs in
-through the account service and no Advance Grok account is made, give the server
+through the account service and no MausBot account is made, give the server
 an SMTP address:
 
 ```sh
 OMB_SIGNIN_SMTP_URL="smtps://signin%40yourcompany.com:PASSWORD@smtp.yourcompany.com:465"
-OMB_SIGNIN_SMTP_FROM="Advance Grok <signin@yourcompany.com>"   # else the user name, if it is an address
+OMB_SIGNIN_SMTP_FROM="OpenMausBot <signin@yourcompany.com>"   # else the user name, if it is an address
 ```
 
 `smtps://` uses TLS from the start (port 465); `smtp://` upgrades with
@@ -1339,7 +1411,7 @@ hosted workspace refuses them.
 
 ### Who may answer a card
 
-Approval cards are the provider's own (see the approval modes); Advance Grok
+Approval cards are the provider's own (see the approval modes); OpenMausBot
 adds none. On a workspace several people share — portal membership, or an
 email sign-in list that names users — it narrows only whose answer counts,
 and only when the card can be traced to a person:
@@ -1379,11 +1451,13 @@ their messages, images, exports, reactions, cards, sends, routines, runs and
 attachments exactly as it answers an id that does not exist (404), and leaves
 the bot out of the bot list, search results, routines, webhooks, the team map
 and the live event stream. Every bot a user is sent, by any route, comes
-without its audience list or the ids of teammates they cannot see. When an
-admin changes a bot's audience, every user's open app reconnects and
-reloads exactly what that person may now see (a user who was away and
-resumes from an older point gets the same fresh load); admins' apps are left
-alone.
+without its audience list or the ids of teammates they cannot see. When a
+bot's audience changes, the open apps of everyone it changes something for
+reconnect and reload exactly what that person may now see: whoever gains or
+loses the bot or a room with it, or may do something else with it. Everyone
+else's app stays connected and keeps what it shows; when the server cannot
+tell, every user's app reloads. A user who was away and resumes from an older
+point gets the same fresh load, and admins' apps are left alone.
 
 - **Rooms.** A room is one shared transcript, so its bots must be visible
   to the same people: creating a room, adding a bot to one, or scheduling a
@@ -1440,16 +1514,30 @@ When someone opens the app, the server downloads the project's public announceme
 (`raw.githubusercontent.com`, at most once an hour, a plain GET with nothing of yours in it) and its pages may show one of
 its cards in the corner: product news, a tip, or a sponsor's offer, each once per person
 ([docs/announcements.md](announcements.md)). Set `OMB_DISABLE_ANNOUNCEMENTS=1` in the server's environment to never
-download it and never show those cards.
+download it and never show those cards. The same ask reads `announcements/prompts.json`, the project's switch for
+MausBot Cloud's upgrade prompts; those are only ever shown on MausBot Cloud and in the desktop app, never on a server of
+your own, and `OMB_UPGRADE_PROMPTS=off` turns them off outright.
 
 ## Attachment storage
 
 Files people attach, and pictures a bot shows inline, live in the
-`attachments` folder of the data directory. Nothing there is deleted, since
-old messages still point at it, so the server stops taking new files once the
-folder holds 512 MB. A team fills that sooner: set
-`OMB_ATTACHMENTS_MAX_BYTES` in the server's environment and restart, for
-example `OMB_ATTACHMENTS_MAX_BYTES=4294967296` for 4 GB.
+`attachments` folder of the data directory. The default limit on a self-hosted
+server is 4 GiB. If an upload would exceed the limit, the server refuses it
+and keeps the files that older messages reference.
+
+To change the limit, set `OMB_ATTACHMENTS_MAX_BYTES` in the server's
+environment to a positive whole number of bytes and restart the server.
+For example, `OMB_ATTACHMENTS_MAX_BYTES=8589934592` sets an 8 GiB limit.
+Leave disk space for the message database and other files on the same volume.
+Settings includes retained originals in storage usage, but they do not count
+toward the upload limit. Lowering the limit does not free disk space.
+
+The owner or an admin can also choose a limit, from 1 GB to 64 GB, under
+Settings → Data → Storage → Attachment storage limit. It applies to the next
+upload without a restart and is saved in `config.json` as
+`attachmentsMaxBytes` (a whole number from 268435456 to 1099511627776 bytes, or 256 MiB to 1 TiB). When
+`OMB_ATTACHMENTS_MAX_BYTES` is set it wins, and the picker shows that value
+without letting it change.
 
 One file can be up to 100 MB, whether a person sends it or a bot attaches it;
 that setting does not change it. It matches Cloudflare's upload ceiling, so a
@@ -1483,7 +1571,7 @@ is the reference implementation.
 
 In a paired admin browser, as in the desktop app, **Take control** turns the
 Computer panel's picture into the live desktop for Local VMs and your own VPS,
-through the same address as Advance Grok; **Full screen** fills the window with
+through the same address as OpenMausBot; **Full screen** fills the window with
 the same session. Shared, per-bot and pool Local VMs connect through their
 managed container's loopback port. VPS desktops connect
 through an SSH tunnel opened by the server. Neither needs an additional public
@@ -1566,6 +1654,8 @@ engine reports none), and who asked: the email a person signed in with, the
 device label otherwise, a routine, another bot, or this computer. No message
 text is stored. **Settings → Usage → History** shows a period grouped by bot,
 model, person, day or engine, and **Export CSV** downloads one line per turn.
+From 0.1.218, a server that runs bots for customers through the SDK
+also shows [what each customer costs](platform-admin.md#what-each-customer-costs-you).
 Owners can read the same over the API:
 
 ```sh
@@ -1719,8 +1809,11 @@ answers one. The safety floor is a short never-list that neither can answer:
 a recursive delete of the filesystem root, of the home directory or of a
 top-level system directory (`rm -rf /`, `rm -rf ~`, `rm -rf /etc`);
 formatting or overwriting a disk (`mkfs` on a device, `diskutil eraseDisk`,
-`dd of=/dev/sda`, a redirection into a disk device); and a fork bomb. Making
-a filesystem in an image file or on a loop device is not on it.
+`dd of=/dev/sda`, a redirection into a disk device); a fork bomb; and
+executing a downloaded script directly (`curl … | sh`, `wget -qO- … | bash`,
+`sh <(curl …)`, `irm … | iex`). Making a filesystem in an image file or on a
+loop device, or downloading a script to a file before inspecting it, is not on
+it.
 
 It is off unless you switch it on: set `safetyFloor.enabled` to `true` in
 `config.json` (or through `PUT /api/config`), or start the server with
@@ -1828,11 +1921,12 @@ tokens but no price, so the server books an **estimate** from a built-in list
 of vendor list prices (`server/model-prices.ts`, each entry with its source
 and the date it was read) and marks the row `costSource: "estimated"`. A model
 that is not in the list is unpriced and not counted; Usage says how many
-turns that was. Estimates use each vendor's standard short-context rate, so
-long prompts, cache writes and priority tiers cost more than estimated.
+turns that was, and the limit's card says it for this month. Estimates use
+each vendor's standard short-context rate, so long prompts, cache writes and
+priority tiers cost more than estimated.
 DeepSeek estimates use the standard peak rate, and DeepSeek charges half that
 rate off-peak. The DeepSeek Harness (`dsh`) ACP prompt result carries no usage.
-Advance Grok reads the tokens for each model call, including subagent calls, from
+MausBot reads the tokens for each model call, including subagent calls, from
 dsh's session logs. To estimate the turn's cost, it looks up the model name
 after the provider, with any trailing tag removed. Only the names DeepSeek's
 own price page lists are priced; the same model through another provider
@@ -1840,11 +1934,27 @@ own price page lists are priced; the same model through another provider
 
 With the `billing` entitlement, **Sell prices** takes your own price per
 million tokens by model id, `driver/model`, or `default`, and History and the
-CSV export gain a **billable** column next to the provider's cost. For an
-engine that reports no cost, a price you set for that exact model also
-replaces the list price in its estimate; `default` is used only for models
-the list does not know. Both are plain settings in `config.json` (`budgets`,
-`billing`) and through `PUT /api/config`.
+CSV export gain a **billable** column next to the provider's cost. In the CSV
+that column is always called `billable_usd`, so that imports keep working; the
+last column, `billable_currency`, says which currency it is in. For an
+engine that reports no cost, the cost stays the estimate from the vendor's
+list price, so you can compare what you pay with what you charge. A price you
+set for a model at or below its list price counts as the cost instead, because
+nobody charges less than they pay: use it for a negotiated rate, or `0` for a
+model on your own server. If only its input or only its output rate is below
+the list, the list price counts. For a model the list does not know, your
+price for it, or `default`, is the cost. Both are plain settings in
+`config.json` (`budgets`, `billing`) and through `PUT /api/config`.
+`billing.currency` is a three-letter code such as `INR`; without it, your
+prices are in US dollars.
+
+Costs, the spend limit and the usage caps are in US dollars. So sell prices
+in another currency only fill the billable column: estimates keep to the list
+prices, and a model that is not in the list is unpriced and not counted. If
+you use such a model, set a [token cap](usage-caps.md) as well. The same goes
+for a `billing.currency` in `config.json` that is no such code, also a blank
+one or `null`: Settings asks for the currency, and until you save one the
+usage API and the CSV report it as `XXX`, the code for no currency.
 
 ## A bot that also runs outside the server
 
@@ -1994,6 +2104,10 @@ call. Set `teammateSkills` in `config.json` to decide how:
 Any other value leaves `"apply"`, with one line in the log. The refusal and
 the card apply from the lead bot's next call, without a restart; the lead bot's
 list of tools drops the action from its next conversation or engine restart.
+Approved skills from the shared Skills Library follow the same setting one at
+a time: a lead bot can turn one on or off for a teammate who has it assigned
+or opted out, without replacing the rest of the teammate's assignments. A
+later change by the person in that bot's Skills settings takes precedence.
 In Advanced mode, the owner or an admin also finds it as "Lead bot can change
 teammates' skills" under Settings → You and your bots → Limits, and can ask a
 bot to change it (`bots.teammateSkills`). On a Team Cloud the same team admin
@@ -2055,9 +2169,9 @@ routine's run row, or in the Chief's "Problems to look at" chat.
 | `OMB_ROUTINE_FAILURE_SPACING_MS` | `3600000` (1 hour) | How long after the failure that starts the spacing the next run waits. From `60000`. |
 | `OMB_ROUTINE_FAILURE_SPACING_MAX_MS` | `14400000` (4 hours) | How long after each later failure the next run waits. Never below `OMB_ROUTINE_FAILURE_SPACING_MS`. |
 | `OMB_CHIEF_INCIDENT_TURNS_PER_HOUR` | `6` | The turns a Chief of Staff is started for problems in an hour, across all the chats it hears about. Past that, the Chief is not started: you are notified of each such problem, and one line in its "Problems to look at" chat counts them, names the first five chats they came from and links the newest. From `1`. |
-| `OMB_STARTUP_ROUTINE_GAP_MS` | `1800000` (30 minutes) | On a server not started by the desktop app, how soon after the start that last ran them routines set to "Also run when Advance Grok starts" may run again. A start within that time leaves one row per routine: "Not run at 4 starts because Advance Grok started again soon after the start that last ran it". `0` runs them at every start. |
+| `OMB_STARTUP_ROUTINE_GAP_MS` | `1800000` (30 minutes) | On a server not started by the desktop app, how soon after the start that last ran them routines set to "Also run when OpenMausBot starts" may run again. A start within that time leaves one row per routine: "Not run at 4 starts because OpenMausBot started again soon after the start that last ran it". `0` runs them at every start. |
 | `OMB_ROUTINE_RESTART_STAGGER_MS` | `30000` (30 seconds) | The time between the runs a restart cut off as each starts again, so they do not all start at once. From `0`. |
-| `OMB_BURST_PART_MAX_RESTARTS` | `2` | The times a burst's part, or its merge, starts again after a restart cut it off. Past that the part fails with "Not started again: Advance Grok restarted while this part ran 3 times.", and the parts are posted as they came instead of merged. From `0`. |
+| `OMB_BURST_PART_MAX_RESTARTS` | `2` | The times a swarm's part, or its merge, starts again after a restart cut it off. Past that the part fails with "Not started again: OpenMausBot restarted while this part ran 3 times.", and the parts are posted as they came instead of merged. From `0`. |
 | `OMB_ROUTINE_RUN_LIMIT_HOURS` | `3` | The hours of work a routine run may do when its routine sets no limit of its own. From `1` to `24`. |
 | `OMB_ROUTINE_GOAL_RUN_LIMIT_HOURS` | `12` | The same for a room goal's run, which stays running across every member's turn. From `1` to `24`. |
 
@@ -2090,6 +2204,7 @@ its thread (and a routine's run row) gets one line saying which:
 | `OMB_UNATTENDED_TURN_MAX_DENIALS` | `5` | The permission requests of one such turn that may be denied or go unanswered (each unanswered one waits 15 minutes first). One a person denies is not counted. |
 | `loopGuard.unattendedStopAt`, or `OMB_LOOP_GUARD_UNATTENDED_STOP_AT` | `20` | The times in a row one shell command may fail the same way. For such a turn the loop guard (see "A bot stuck on a failing command") is on whatever `loopGuard.enabled` says, with its note at `loopGuard.steerAt` and its stop here, or at `loopGuard.stopAt` if that is lower. `2`-`1000`. |
 | `OMB_HANDOFF_MAX_FAILURES` | `5` | For work nobody is waiting on: work one request handed to other bots that may fail in a row, with none completing between. At that many the request is stopped with a line naming the last failure. |
+| `OMB_HANDOFF_DECIDE_WAIT_MS` | `1800000` (30 minutes) | Below Full access: how long a question a bot handed work on is to decide waits for its answer before it goes to the person. Whole milliseconds from `1`. |
 | `OMB_HANDOFF_MAX_TURNS` | `300` | For work nobody is waiting on: the turns one request may hand out in all, across every bot it hands work to. Nothing renews it. Past it no more work is handed out, and the bot that asked still gets one turn to wrap up what came back. |
 
 The three `OMB_UNATTENDED_TURN_*` settings and
@@ -2145,7 +2260,7 @@ directory and lasts across restarts until it is resumed.
 
 Self-hosted servers follow the **stable** channel: a released version that our
 own Clouds have run for 48 hours, named by the image tag `stable` and by
-[`stable.json`](https://raw.githubusercontent.com/fgujhrejoanoiu-boop/advance-grok/channels/stable.json).
+[`stable.json`](https://raw.githubusercontent.com/milind-soni/OpenMausBot/channels/stable.json).
 `latest` follows `main` and is not for a server you rely on. The update check
 (`GET /api/updates/check`, **Check for updates** in the app) compares the
 server with the stable version; `OMB_UPDATE_CHANNEL=newest` makes it follow
@@ -2233,8 +2348,25 @@ macOS).
 | Unfinished saves | `<file>.<pid>.<id>.tmp` at the top of the data folder | Moved into the backup. |
 | Engine-run records | `engine-runs/` | Records with neither a server nor a process to stop are moved into the backup. |
 | Messages database | `messages.db` | SQLite's `quick_check`. A write-ahead log over 64 MB is folded back into the database. A damaged database is reported, never rewritten. One that cannot be opened (permissions, another program's lock) is reported as not checked, not as damaged. |
-| Private files | `config.json`, `sessions.json`, `bots.json`, `messages.db`, … | Made owner-only (0600). Not on Windows. |
+| Private files | `config.json`, `sessions.json`, `bots.json`, `messages.db`, … | Made owner-only (0600). On Windows run `openmausbot doctor --data` explicitly to inspect read grants. With `--fix`, the owner, current account, SYSTEM and local administrators retain access and deny rules are preserved. Startup skips Windows ACL checks. |
 | Settings file | `config.json` | Never: it tells you `openmausbot config restore latest` when dated copies exist. |
+| Conversations database | `registry-stop.json` | Never by `--fix`. When a start stopped because the conversations database is missing, damaged or an older copy, the check says why and names the choices that can work; you pick one (below). |
+
+**When a start stops and asks for a choice.** A server whose conversations live in `registry.db` stops, with one
+line at the end of its log, rather than start without them. The line either says nothing is wrong with your data and
+to start again (the database was in use, the folder could not be written, or the disk was full; exit code 74), or it
+names the choices that can work for this folder (exit code 78, which the service unit does not restart). With the
+server stopped, run the one you choose:
+
+```sh
+openmausbot doctor --data --recover registry-keep-rows
+```
+
+It applies that one choice and nothing else, and only against the stop it answers. Whatever it replaces is moved
+aside in the data folder as `<name>.aside-<time>`, never deleted, and never tidied away by the server: remove those
+files yourself once you are sure. Then start the server. A choice can be undone: when the database is missing and an
+earlier choice moved one aside, the line offers `registry-put-back`, which puts it back. An error nobody expected is
+tried again twice; if it comes back a third time in a row the server stops with code 78 and a line that says so.
 
 Before changing anything, a repair copies it into
 `<data>/doctor-backups/<time>/`, with a `manifest.json` that lists what changed

@@ -17,10 +17,7 @@ on:
         required: false
         type: string
 
-permissions:
-  actions: write
-  contents: write
-  pull-requests: write
+permissions: {}
 
 concurrency:
   group: prepare-release
@@ -30,6 +27,10 @@ jobs:
   prepare:
     if: ${{ github.repository == 'milind-soni/OpenMausBot' || github.event_name == 'workflow_dispatch' }}
     name: Open the version-bump PR
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

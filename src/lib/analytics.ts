@@ -4,7 +4,7 @@ import type { CaptureResult, PostHog } from "posthog-js";
 import { appVersion } from "@/lib/app-links";
 import { desktopSwitch, onUsageDataChange, OPT_OUT_KEY, setLocalUsageChoice, usageDataOn, usageEventsMayStart } from "./usage-data";
 
-const TOKEN = import.meta.env.VITE_ADVANCE_GROK_TELEMETRY === "1" ? import.meta.env.VITE_ADVANCE_GROK_POSTHOG_KEY?.trim() : undefined;
+const TOKEN = "phc_m2hP39w8y2gLPvHgDvSXAu6xcZ3agjf4ruL56rGcMZEe";
 
 /** A page the desktop app shows: the app's bridge says so, in its own window and on a server's page alike. */
 const desktopPage = () => Boolean(globalThis.window?.ogb);
@@ -17,8 +17,8 @@ const MAX_PENDING = 100;
 /** initAnalytics ran: the app wants the client as soon as it may start. */
 let wanted = false;
 
-export { analyticsOnboardingPassed, remoteIconsAllowed, serverPrivacyArrived, settleAnalyticsChoice, usageDataForcedBy } from "./usage-data";
-export const analyticsEnabled = () => Boolean(TOKEN) && usageDataOn();
+export { analyticsOnboardingPassed, serverPrivacyArrived, settleAnalyticsChoice, usageDataForcedBy } from "./usage-data";
+export const analyticsEnabled = usageDataOn;
 export const onAnalyticsChange = onUsageDataChange;
 
 export type OptAction = "init" | "opt-in" | "opt-out" | "none";
@@ -29,7 +29,7 @@ export function optAction(enabled: boolean, running: boolean): OptAction {
 
 /** The client follows the switch: stopped, back on, or started once it may. */
 function followSwitch() {
-  const enabled = analyticsEnabled();
+  const enabled = usageDataOn();
   if (!enabled) pending = [];
   switch (optAction(enabled, client !== undefined)) {
     case "opt-out":
@@ -80,7 +80,7 @@ export function initAnalytics(): Promise<void> {
 }
 
 function start(posthog: PostHog) {
-  if (!TOKEN || !analyticsEnabled()) {
+  if (!analyticsEnabled()) {
     pending = [];
     return;
   }

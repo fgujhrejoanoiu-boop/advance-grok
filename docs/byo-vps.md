@@ -1,9 +1,9 @@
 # Bring Your Own VPS
 
-Advance Grok can turn a Linux server you already own into a bot's computer. The agent process stays on your
+OpenMausBot can turn a Linux server you already own into a bot's computer. The agent process stays on your
 machine; Docker's own SSH transport reaches the daemon on the VPS, and each bot gets one managed, hardened
 Cua container there — a Linux desktop it can see and control. SSH is the only credential involved and the
-only surface exposed: Advance Grok never opens a public port on the VPS, never stores your SSH key or
+only surface exposed: OpenMausBot never opens a public port on the VPS, never stores your SSH key or
 passphrase, and never runs an agent remotely.
 
 ## Choosing the backend
@@ -14,7 +14,7 @@ hide the backend selector for an existing bot (#5225; selector fix #5228). The g
 includes a stopped-app `bots.json` workaround for affected builds. Do not look for
 an Advanced-only Access page in that layout.
 
-Using a VPS only as a bot’s computer leaves Advance Grok and its agents on their current
+Using a VPS only as a bot’s computer leaves MausBot and its agents on their current
 host. To move the whole server to a VPS, use [Deploy on a VPS](deploy-vps.md).
 
 ## What works
@@ -27,7 +27,7 @@ host. To move the whole server to a VPS, use [Deploy on a VPS](deploy-vps.md).
   and never fall back to this computer's own desktop when the VPS cannot be reached.
 - Interactive **Take control** locally or from a paired desktop client: the Computer panel's picture becomes the
   live desktop. The host binds noVNC only to a random `127.0.0.1` port, closes the tunnel soon after you hand control
-  back, and never publishes VNC on the VPS. A paired client
+  back, and never publishes VNC on a public address of the VPS. A paired client
   receives a short-lived, device-scoped relay through managed HTTPS or Tailscale only after **Cloud desktop
   access** is enabled for that device on the host.
 
@@ -36,7 +36,9 @@ host. To move the whole server to a VPS, use [Deploy on a VPS](deploy-vps.md).
 - **Locally:** a `docker` CLI, version 18.09 or newer (that is when `docker -H ssh://` shipped). The Docker
   daemon does not need to run locally — only the CLI is used; install it with the one line for your platform
   below.
-- **On the VPS:** a running Docker daemon (`dockerd`) on x86_64 or arm64 Linux.
+- **On the VPS:** a running Docker daemon (`dockerd`) on x86_64 or arm64 Linux. An SSH server that forwards only to
+  `127.0.0.1`, such as a Docker cloud sandbox's, needs Docker Engine 28 or newer for the live desktop (see
+  [Security](#security)).
 - **The SSH user** must be in the `docker` group on the VPS, so `docker info` works without sudo.
 
 Be clear-eyed about that last point: membership in the `docker` group is root-equivalent on that machine.
@@ -60,7 +62,7 @@ transport runs it. Podman cannot replace the Docker CLI here: this backend only 
 
 ## The required SSH config alias
 
-Advance Grok connects only through a named alias in your `~/.ssh/config` — you type the alias into
+OpenMausBot connects only through a named alias in your `~/.ssh/config` — you type the alias into
 Settings → API keys, nothing else. Every bot action becomes a `docker exec` over SSH, so the app
 supplies connection sharing and fail-fast timeouts itself: it runs each VPS command through its own
 `ssh_config` (under `~/.openmausbot/ssh/`) that includes your file first and fills in `ControlMaster`,
@@ -138,7 +140,7 @@ nothing changes. Only someone who can write to the data directory can add it; no
 my-provider resume "$1" && my-provider wait-ready "$1"
 ```
 
-**Host key first, by hand.** Connect once manually before pointing Advance Grok at the alias:
+**Host key first, by hand.** Connect once manually before pointing OpenMausBot at the alias:
 
 ```sh
 ssh my-vps true
@@ -155,7 +157,7 @@ still gets its own managed desktop container on that machine; it does not take o
 
 1. On that machine: install Docker and Tailscale, sign in to Tailscale, and add the SSH user to the `docker`
    group.
-2. On the computer running Advance Grok: join the same tailnet and add an alias whose `HostName` is the
+2. On the computer running OpenMausBot: join the same tailnet and add an alias whose `HostName` is the
    machine's Tailscale name (its MagicDNS name or `100.x` address):
 
    ```
@@ -176,12 +178,17 @@ internet, so firewall the machine: its SSH and Docker ports should accept connec
 
 ## Security
 
-- **No public ports.** The managed container is created with no published ports, and Advance Grok refuses to
-  use a container that publishes any — the check runs before every attach, not just at creation. Live view
-  reaches the container's private bridge address through SSH and is loopback-only on your computer.
-- **Firewall the VPS to SSH only**, ideally from your IP. Nothing Advance Grok does needs any other inbound
+- **No public ports.** OpenMausBot refuses to use a container that publishes a port, except the noVNC viewer's on the
+  VPS's own `127.0.0.1` — the check runs before every attach, not just at creation. With Docker Engine 28 or newer on
+  the VPS, a new container publishes the viewer there, on a random port, and the live view forwards over SSH to it.
+  Older engines let other machines on the VPS's network segment reach such a port, so there, and with a container
+  created before, nothing is published and the forward goes to the container's private bridge address. Either way the
+  live view is loopback-only on your computer. If the SSH server refuses to forward to the private address, remove the
+  desktop and create it again on Docker 28 or newer; that deletes the files in it, so copy them out first. OpenMausBot
+  0.1.218 and older refuse a container that publishes the viewer.
+- **Firewall the VPS to SSH only**, ideally from your IP. Nothing OpenMausBot does needs any other inbound
   port open, so anything else open is pure attack surface.
-- **Nothing sensitive is stored.** The only thing Advance Grok persists is the alias name itself
+- **Nothing sensitive is stored.** The only thing OpenMausBot persists is the alias name itself
   (`~/.openmausbot/config.json`, plus a bot's own alias in `bots.json` when it has one); keys, passphrases,
   and agent state stay with SSH. Aliases are also kept out of the settings and bot records that paired phones
   and members of a shared workspace receive — they get configured-or-not, never the name. An SSH or Docker
@@ -199,7 +206,7 @@ when it has one.
 New containers default to 4 GiB memory with no extra swap, 2 CPUs, 512 PIDs, 512 MiB shared memory and an
 `unless-stopped` restart policy. These are creation defaults, not compatibility requirements. Existing
 managed containers can keep customized resource and OOM settings, unlimited budgets, or other restart
-policies, including the legacy `no` policy. Advance Grok does not reset those settings or recreate a
+policies, including the legacy `no` policy. OpenMausBot does not reset those settings or recreate a
 container to enforce its defaults. Restart behavior follows the chosen Docker policy; for example,
 `always` can wake a slept container after a Docker daemon restart.
 
@@ -209,7 +216,7 @@ that leaves memory or cores empty uses the default server's.
 
 A new container takes the limits at once. A stopped one takes them when it next starts. A running container keeps
 its limits until it stops; the next start applies the current ones, so recreating it is not needed. When you save a
-limit, Advance Grok asks the VPS's Docker engine for its CPU count and memory over SSH and refuses cores or memory the
+limit, OpenMausBot asks the VPS's Docker engine for its CPU count and memory over SSH and refuses cores or memory the
 machine does not have. A host that does not answer does not hold the save up.
 
 - **Provision** (choosing **Cloud** for the bot, or the panel's button): builds the pinned Cua image on the
@@ -217,7 +224,7 @@ machine does not have. A host that does not answer does not hold the save up.
 - **Start** only wakes an existing stopped container; it never creates one.
 - **Sleep** stops the container. The VPS stops spending CPU on it; the filesystem stays put.
 - **Remove** is yours, done by hand when a bot no longer needs the server:
-  `docker -H ssh://my-vps rm -f <container>`. Advance Grok never deletes a container on its own.
+  `docker -H ssh://my-vps rm -f <container>`. OpenMausBot never deletes a container on its own.
 
 What survives what: sleep/start preserves the container's filesystem; removal — including the recreate that
 follows a Cua image upgrade, since a container pinned to an old image is refused rather than reused — wipes

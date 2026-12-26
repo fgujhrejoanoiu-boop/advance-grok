@@ -8,6 +8,7 @@ import { chiefLevel, readTeamRolesWith } from "./chief-level.ts";
 import { DATA_DIR } from "./config.ts";
 import type { ModelSelection } from "./contracts.ts";
 import { defaultBotPatchRefusal, ensureDefaultBot } from "./default-bot.ts";
+import { writeMemoryDoc } from "./memory-store.ts";
 import * as mdb from "./message-db.ts";
 import { Store, type BotRecord } from "./store.ts";
 import { availableTools, catalogProfileFromEnv } from "./drivers/agents-catalog.ts";
@@ -20,19 +21,19 @@ const boot = (store: Store) => ensureDefaultBot(store, { dataDir: DATA_DIR });
 /** Who the daily brief comes from, as the server picks it. */
 const briefChief = (store: Store) => createBrief({ store, dataDir: DATA_DIR, hosted: false, watching: () => true, mainThread: (id) => store.bot(id)?.threadId,
   threadBusy: () => false, notify: () => {}, runs: () => [], needsYou: () => [], engineName: () => "Claude", hostTimeZone: () => "UTC", language: () => undefined, session: () => null,
-  address: () => undefined, failRun: () => {}, keep: () => {}, items: () => null }).chief();
-/** A new install from before Advance Grok was marked: its first bot was Advance Grok in silver, made its Chief. */
+  address: () => undefined, addressOf: () => undefined, failRun: () => {}, keep: () => {}, items: () => null }).chief();
+/** A new install from before MausBot was marked: its first bot was MausBot in silver, made its Chief. */
 function seededBefore(store: Store): BotRecord {
-  const seeded = store.createBot({ name: "Advance Grok", color: "silver" });
+  const seeded = store.createBot({ name: "MausBot", color: "silver" });
   store.setChiefOfStaff(seeded.id);
   return seeded;
 }
 
-describe("Advance Grok, every person's helper", () => {
+describe("MausBot, every person's helper", () => {
   beforeEach(() => rmSync(DATA_DIR, { recursive: true, force: true }));
   afterEach(() => readTeamRolesWith(() => null));
 
-  it("gives a fresh install one Advance Grok, its Chief, in chrome, introduced once", () => {
+  it("gives a fresh install one MausBot, its Chief, in chrome, introduced once", () => {
     const store = new Store(selection);
     store.seedIfEmpty();
     boot(store);
@@ -42,11 +43,11 @@ describe("Advance Grok, every person's helper", () => {
     boot(again);
     expect(again.bots).toHaveLength(1);
     const maus = placeMausBots(again)[0]!;
-    expect(maus).toMatchObject({ name: "Advance Grok", color: "chrome", chiefOfStaff: true, defaultBot: {} });
+    expect(maus).toMatchObject({ name: "MausBot", color: "chrome", chiefOfStaff: true, defaultBot: {} });
     expect(intros(again, maus)).toHaveLength(1);
   });
 
-  it("leaves a Team Cloud member's Advance Grok uncrowned: only its person's own requests reach a bot everyone sees, and it manages none", () => {
+  it("leaves a Team Cloud member's MausBot uncrowned: only its person's own requests reach a bot everyone sees, and it manages none", () => {
     const store = new Store(selection);
     store.seedIfEmpty({ defaultBot: false });
     const own = ensureDefaultBot(store, { dataDir: DATA_DIR, person: "ada@acme.test", team: "Acme" })!;
@@ -56,14 +57,25 @@ describe("Advance Grok, every person's helper", () => {
     expect(canManage(own, fox)).toBe(false);
   });
 
-  it("gives an existing install without one a Advance Grok once on update, beside its Chief, which stays exactly as it was", () => {
+  it("shows a new MausBot as MausBot from its first frame, so no page takes it for one that was demoted", () => {
+    const store = new Store(selection);
+    store.seedIfEmpty({ defaultBot: false });
+    const shown: unknown[] = [], opened: unknown[] = [];
+    store.onChange((change) => { if (change.type === "bot") shown.push(store.bot(change.botId)?.defaultBot); });
+    ensureDefaultBot(store, { dataDir: DATA_DIR, person: "ada@acme.test", team: "Acme", opened: (bot) => opened.push(bot.defaultBot) });
+    expect(opened).toEqual([{ person: "ada@acme.test" }]);
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown).toEqual(shown.map(() => ({ person: "ada@acme.test" })));
+  });
+
+  it("gives an existing install without one a MausBot once on update, beside its Chief, which stays exactly as it was", () => {
     const store = new Store(selection);
     const chief = store.createBot({ name: "Pixel" });
     store.setChiefOfStaff(chief.id);
     store.createBot({ name: "Writer", title: "Writer", soul: "Write." });
     const before = structuredClone(store.bot(chief.id));
     const maus = boot(store)!;
-    expect(maus).toMatchObject({ name: "Advance Grok", color: "chrome", defaultBot: {} });
+    expect(maus).toMatchObject({ name: "MausBot", color: "chrome", defaultBot: {} });
     expect(maus.chiefOfStaff).toBeFalsy();
     expect(chiefLevel(maus)).toBe(true);
     expect(store.bot(chief.id)).toEqual(before);
@@ -75,7 +87,7 @@ describe("Advance Grok, every person's helper", () => {
     expect(restarted.bots.filter((bot) => bot.chiefOfStaff).map((bot) => bot.id)).toEqual([chief.id]);
   });
 
-  it("adopts a new install's renamed Advance Grok with its history instead of making another, and puts the intro on top of a new conversation", () => {
+  it("adopts a new install's renamed MausBot with its history instead of making another, and puts the intro on top of a new conversation", () => {
     const store = new Store(selection);
     const seeded = seededBefore(store);
     const first = seeded.threadId;
@@ -95,23 +107,23 @@ describe("Advance Grok, every person's helper", () => {
     expect(intros(new Store(selection), new Store(selection).bot(seeded.id)!)).toHaveLength(1);
   });
 
-  it("keeps the colour the person gave an adopted Advance Grok", () => {
+  it("keeps the colour the person gave an adopted MausBot", () => {
     const store = new Store(selection);
     const seeded = seededBefore(store);
     store.patchBot(seeded.id, { color: "blue" });
     expect(boot(store)).toMatchObject({ id: seeded.id, color: "blue" });
   });
 
-  it("makes Advance Grok the Chief of a place that has none, so the brief has someone to come from", () => {
+  it("makes MausBot the Chief of a place that has none, so the brief has someone to come from", () => {
     const store = new Store(selection);
     store.createBot({ name: "Pixel" });
     const maus = boot(store)!;
     expect(store.bot(maus.id)?.chiefOfStaff).toBe(true);
     expect(briefChief(store)?.id).toBe(maus.id);
-    expect(intros(store, maus)[0]?.text).toContain("Hey! I'm Advance Grok. I'm new here. I'm here to be your Chief of Staff. I can manage your other bots.");
+    expect(intros(store, maus)[0]?.text).toContain("Hey! I'm MausBot. I'm new here. I'm here to be your Chief of Staff. I can manage your other bots.");
   });
 
-  it("makes an adopted Advance Grok the Chief when its place has none left", () => {
+  it("makes an adopted MausBot the Chief when its place has none left", () => {
     const store = new Store(selection);
     const seeded = seededBefore(store);
     store.setChiefOfStaff(null);
@@ -121,7 +133,7 @@ describe("Advance Grok, every person's helper", () => {
     expect(briefChief(store)?.id).toBe(seeded.id);
   });
 
-  it("leaves a place's own Chief as the Chief, and the brief comes from Advance Grok, which says so", () => {
+  it("leaves a place's own Chief as the Chief, and the brief comes from MausBot, which says so", () => {
     const store = new Store(selection);
     const chief = store.createBot({ name: "Clive" });
     store.setChiefOfStaff(chief.id);
@@ -133,7 +145,7 @@ describe("Advance Grok, every person's helper", () => {
     expect(intros(store, maus)[0]?.text).not.toContain("Chief of Staff");
   });
 
-  it("keeps a Advance Grok Chief hidden from the sidebar working as the Chief", () => {
+  it("keeps a MausBot Chief hidden from the sidebar working as the Chief", () => {
     const store = new Store(selection);
     const maus = boot(store)!;
     store.patchBot(maus.id, { sidebarHidden: true });
@@ -143,7 +155,7 @@ describe("Advance Grok, every person's helper", () => {
     expect(briefChief(restarted)?.id).toBe(maus.id);
   });
 
-  it("shows a hidden Advance Grok again after a profile rename or a department move", () => {
+  it("shows a hidden MausBot again after a profile rename or a department move", () => {
     const store = new Store(selection);
     const maus = boot(store)!;
     const hiddenAfter = (change: () => unknown) => {
@@ -159,7 +171,7 @@ describe("Advance Grok, every person's helper", () => {
     expect(hiddenAfter(() => store.updateTeamMembers("Work", [maus.id], []))).toBe(false);
   });
 
-  it("shows a hidden Advance Grok again after its department is deleted or a reviewed setup renames it", () => {
+  it("shows a hidden MausBot again after its department is deleted or a reviewed setup renames it", () => {
     const store = new Store(selection);
     const maus = boot(store)!;
     store.setBotsSection([maus.id], "Work");
@@ -174,7 +186,7 @@ describe("Advance Grok, every person's helper", () => {
     expect(store.bot(maus.id)).toMatchObject({ name: "Nova", sidebarHidden: false });
   });
 
-  it("knows a renamed Advance Grok by its mark: no second one on update, Chief tools kept", () => {
+  it("knows a renamed MausBot by its mark: no second one on update, Chief tools kept", () => {
     const store = new Store(selection);
     store.createBot({ name: "Writer" });
     const chief = store.createBot({ name: "Clive" });
@@ -188,7 +200,7 @@ describe("Advance Grok, every person's helper", () => {
     expect(restarted.bots).toHaveLength(3);
   });
 
-  it("never takes a first bot that is not a new install's Advance Grok: it gets a Advance Grok beside it", () => {
+  it("never takes a first bot that is not a new install's MausBot: it gets a MausBot beside it", () => {
     const store = new Store(selection);
     const pixel = store.createBot({ name: "Pixel" });
     const maus = boot(store)!;
@@ -215,14 +227,14 @@ describe("Advance Grok, every person's helper", () => {
     expect(mdb.attentionRows(0).filter((row) => row.kind === "options")).toEqual([]);
   });
 
-  it("is hidden, never deleted or archived, and a hidden Advance Grok is never made again", () => {
+  it("is hidden, never deleted or archived, and a hidden MausBot is never made again", () => {
     const store = new Store(selection);
     const maus = boot(store)!;
     const other = store.createBot({ name: "Writer" });
-    expect(() => store.deleteBot(maus.id)).toThrow(/Advance Grok can't be deleted or archived/);
+    expect(() => store.deleteBot(maus.id)).toThrow(/MausBot can't be deleted or archived/);
     expect(store.bot(maus.id)).toBeTruthy();
-    expect(defaultBotPatchRefusal(maus, { hidden: true })).toMatch(/Show Advance Grok in the sidebar/);
-    expect(defaultBotPatchRefusal(other, { sidebarHidden: true })).toMatch(/Only Advance Grok/);
+    expect(defaultBotPatchRefusal(maus, { hidden: true })).toMatch(/Show MausBot in the sidebar/);
+    expect(defaultBotPatchRefusal(other, { sidebarHidden: true })).toMatch(/Only MausBot/);
     expect(defaultBotPatchRefusal(maus, { sidebarHidden: "yes" })).toBe("sidebarHidden must be true or false");
     expect(defaultBotPatchRefusal(maus, { sidebarHidden: true })).toBeNull();
     store.patchBot(maus.id, { sidebarHidden: true });
@@ -257,13 +269,13 @@ describe("Advance Grok, every person's helper", () => {
   it("keeps the oldest when two are marked", () => {
     const store = new Store(selection);
     const first = boot(store)!;
-    const second = store.createBot({ name: "Advance Grok 2" });
+    const second = store.createBot({ name: "MausBot 2" });
     store.patchBot(second.id, { defaultBot: {} });
     expect(boot(store)?.id).toBe(first.id);
     expect(placeMausBots(store).map((bot) => bot.id)).toEqual([first.id]);
   });
 
-  it("gives each Team Cloud member their own private Advance Grok, and the team no Advance Grok of its own", () => {
+  it("gives each Team Cloud member their own private MausBot, and the team no MausBot of its own", () => {
     const store = new Store(selection);
     store.seedIfEmpty({ defaultBot: false });
     expect(store.bots).toHaveLength(1);
@@ -272,7 +284,7 @@ describe("Advance Grok, every person's helper", () => {
     const ada = ensureDefaultBot(store, { dataDir: DATA_DIR, person: "Ada@Example.com", team: "Acme" })!;
     const bea = ensureDefaultBot(store, { dataDir: DATA_DIR, person: "bea@example.com", team: "Acme" })!;
     expect(ensureDefaultBot(store, { dataDir: DATA_DIR, person: "ada@example.com", team: "Acme" })?.id).toBe(ada.id);
-    expect(ada).toMatchObject({ name: "Advance Grok", defaultBot: { person: "ada@example.com" }, visibility: { people: ["ada@example.com"] } });
+    expect(ada).toMatchObject({ name: "MausBot", defaultBot: { person: "ada@example.com" }, visibility: { people: ["ada@example.com"] } });
     expect(bea).toMatchObject({ defaultBot: { person: "bea@example.com" }, visibility: { people: ["bea@example.com"] } });
     expect(ada.chiefOfStaff).toBeFalsy();
     expect(intros(store, ada)[0]?.text).toContain("On Acme, I'm here for you and look after your own bots.");
@@ -280,7 +292,7 @@ describe("Advance Grok, every person's helper", () => {
     expect(store.bots).toHaveLength(3);
   });
 
-  it("holds a Chief's tools, never more than its member: a User's Advance Grok holds none", () => {
+  it("holds a Chief's tools, never more than its member: a User's MausBot holds none", () => {
     const store = new Store(selection);
     const place = boot(store)!;
     const member = ensureDefaultBot(store, { dataDir: DATA_DIR, person: "user@example.com", team: "Acme" })!;
@@ -296,7 +308,10 @@ describe("Advance Grok, every person's helper", () => {
 
   describe("moves", () => {
     const OWNER = { person: "p_owner0000000000000000", name: "Amit" };
-    const deps = (store: Store): MoveKindsDeps => ({ dataDir: DATA_DIR, store, routines: () => null, calls: () => null, webhooks: () => null, appEvents: () => null,
+    let automations: { routines?: unknown[]; webhooks?: unknown[] } = {};
+    beforeEach(() => { automations = {}; });
+    const deps = (store: Store): MoveKindsDeps => ({ dataDir: DATA_DIR, store, routines: () => (automations.routines ? { listRoutines: () => automations.routines, listRuns: () => [] } : null), calls: () => null,
+      webhooks: () => (automations.webhooks ? { list: () => automations.webhooks } : null), appEvents: () => null,
       claudeCodeSkills: () => [], instanceExists: () => true, owner: () => OWNER, ownRoutine: () => {} } as unknown as MoveKindsDeps);
     async function arrive(store: Store, id: string, record: Record<string, unknown>, computer?: string, extra: Record<string, unknown> = {}) {
       let status = 0;
@@ -307,12 +322,12 @@ describe("Advance Grok, every person's helper", () => {
     }
     const fields = (bot: Record<string, unknown>) => Object.fromEntries(MOVE_BOT_FIELDS.map((name) => [name, bot[name] ?? null]));
 
-    it("leaves My Cloud exactly one Advance Grok when this computer's arrives: My Cloud's unused one is archived, whatever order the Chief comes in", async () => {
+    it("leaves My Cloud exactly one MausBot when this computer's arrives: My Cloud's unused one is archived, whatever order the Chief comes in", async () => {
       const cloud = new Store(selection);
       cloud.seedIfEmpty();
       boot(cloud);
       const starter = placeMausBots(cloud)[0]!;
-      const arrivingMaus = cloud.createBot({ name: "Advance Grok" }, { id: "desk-maus-000001", seedMessages: false });
+      const arrivingMaus = cloud.createBot({ name: "MausBot" }, { id: "desk-maus-000001", seedMessages: false });
       expect(await arrive(cloud, arrivingMaus.id, fields({ defaultBot: {}, sidebarHidden: true, welcomed: true }))).toBe(200);
       expect(placeMausBots(cloud).map((bot) => bot.id)).toEqual([arrivingMaus.id]);
       expect(cloud.bot(arrivingMaus.id)).toMatchObject({ sidebarHidden: true, welcomed: true });
@@ -326,7 +341,124 @@ describe("Advance Grok, every person's helper", () => {
       expect(placeMausBots(cloud).map((bot) => bot.id)).toEqual([arrivingMaus.id]);
     });
 
-    it("still makes one Advance Grok on My Cloud when this computer's arrives renamed and with its own picture", async () => {
+    it("a copy to a My Cloud nobody used: this computer's MausBot arriving first becomes the one MausBot and the Chief, and the unused one is archived", async () => {
+      const cloud = new Store(selection);
+      cloud.seedIfEmpty();
+      boot(cloud);
+      const starter = placeMausBots(cloud)[0]!;
+      expect(cloud.bot(starter.id)).toMatchObject({ chiefOfStaff: true });
+      const nova = cloud.createBot({ name: "Nova" }, { id: "desk-nova-000010", seedMessages: false });
+      expect(await arrive(cloud, nova.id, fields({ pinned: true }), "Amit's MacBook", { copy: true, first: true })).toBe(200);
+      expect(cloud.bots.filter((bot) => bot.chiefOfStaff).map((bot) => bot.id)).toEqual([starter.id]);
+      const arriving = cloud.createBot({ name: "MausBot" }, { id: "desk-maus-000011", seedMessages: false });
+      cloud.appendMessage(arriving.threadId, { role: "user", kind: "text", text: "Hi" });
+      // It was not the Chief on its computer, and it is the one the person talks to: it is the Chief here.
+      // Nova is one this copy made a moment ago, and nothing of its chats is here yet: the place is still as it was made.
+      expect(await arrive(cloud, arriving.id, fields({ defaultBot: {}, welcomed: true, managedSections: ["General"] }), "Amit's MacBook", { copy: true, first: true, sourceDefault: true, bringing: [nova.id] })).toBe(200);
+      expect(cloud.bots.filter((bot) => bot.chiefOfStaff).map((bot) => bot.id)).toEqual([arriving.id]);
+      expect(cloud.bot(arriving.id)).toMatchObject({ name: "MausBot", managedSections: ["General"] });
+      expect(placeMausBots(cloud).map((bot) => bot.id)).toEqual([arriving.id]);
+      expect(cloud.bot(starter.id)).toMatchObject({ hidden: true });
+      expect([cloud.bot(starter.id)?.defaultBot, Boolean(cloud.bot(starter.id)?.chiefOfStaff)]).toEqual([undefined, false]);
+      expect(cloud.bots.filter((bot) => !bot.hidden && bot.name === "MausBot").map((bot) => bot.id)).toEqual([arriving.id]);
+      expect(boot(cloud)?.id).toBe(arriving.id);
+      // A later copy sends none of the Chief's fields; were they sent, they would change nothing.
+      cloud.setChiefOfStaff(nova.id);
+      expect(await arrive(cloud, arriving.id, fields({ defaultBot: {}, chiefOfStaff: true, managedSections: ["Other"] }), "Amit's MacBook", { copy: true, sourceDefault: true })).toBe(200);
+      expect(cloud.bots.filter((bot) => bot.chiefOfStaff).map((bot) => bot.id)).toEqual([nova.id]);
+      expect(cloud.bot(arriving.id)?.managedSections).toBeUndefined();
+    });
+
+    describe("a copy leaves the Chief on a My Cloud where anything at all was done, though nobody wrote to its own MausBot", () => {
+      /** A My Cloud as it was made, then `did`; this computer's MausBot arrives for the first time, with Nova made by the same copy. */
+      async function after(did: (cloud: Store, starter: BotRecord, nova: BotRecord) => void, said: { bringing?: boolean } = {}) {
+        const cloud = new Store(selection);
+        cloud.seedIfEmpty();
+        boot(cloud);
+        const starter = placeMausBots(cloud)[0]!;
+        const nova = cloud.createBot({ name: "Nova" }, { id: "desk-nova-000020", seedMessages: false });
+        did(cloud, starter, nova);
+        const arriving = cloud.createBot({ name: "MausBot" }, { id: "desk-maus-000021", seedMessages: false });
+        expect(await arrive(cloud, arriving.id, fields({ defaultBot: {}, chiefOfStaff: true, managedSections: ["General"] }), "Amit's MacBook",
+          { copy: true, first: true, sourceDefault: true, ...(said.bringing === false ? {} : { bringing: [nova.id] }) })).toBe(200);
+        return { chiefs: cloud.bots.filter((bot) => bot.chiefOfStaff).map((bot) => bot.id), starter: cloud.bot(starter.id)!, arriving: cloud.bot(arriving.id)! };
+      }
+      const stays = (seen: Awaited<ReturnType<typeof after>>) => {
+        expect(seen.chiefs).toEqual([seen.starter.id]);
+        expect(seen.starter.hidden).toBeFalsy();
+        expect([seen.arriving.chiefOfStaff, seen.arriving.managedSections]).toEqual([undefined, undefined]);
+        // And it stays this place's MausBot: the arriving one is an ordinary bot, named for its computer.
+        expect(seen.starter.defaultBot).toBeTruthy();
+        expect([seen.arriving.defaultBot, seen.arriving.name]).toEqual([undefined, "MausBot (from Amit's MacBook)"]);
+      };
+
+      it("nothing done: the control, where the arriving MausBot does become the Chief", async () => {
+        const seen = await after(() => {});
+        expect(seen.chiefs).toEqual([seen.arriving.id]);
+        expect(seen.starter.hidden).toBe(true);
+      });
+      it("another bot made there", async () => stays(await after((cloud) => { cloud.createBot({ name: "Work" }, { id: "cloud-work-000022", seedMessages: false }); })));
+      it("another bot there the person wrote to", async () => stays(await after((cloud) => {
+        const work = cloud.createBot({ name: "Work" }, { id: "cloud-work-000023", seedMessages: false });
+        cloud.appendMessage(work.threadId, { role: "user", kind: "text", text: "Hi" });
+      })));
+      it("a bot the copy brought, once the person's chat with it is there", async () => stays(await after((cloud, _starter, nova) => { cloud.appendMessage(nova.threadId, { role: "user", kind: "text", text: "Hi" }); })));
+      it("a bot there that no copy is known to have brought", async () => stays(await after(() => {}, { bringing: false })));
+      it("a routine on its own MausBot", async () => stays(await after((_cloud, starter) => { automations.routines = [{ id: "r1", botId: starter.id, name: "Morning report", prompt: "Report.", enabled: true }]; })));
+      it("a webhook", async () => stays(await after((_cloud, starter) => { automations.webhooks = [{ id: "w1", botId: starter.id, name: "Orders" }]; })));
+      it("its own MausBot renamed", async () => stays(await after((cloud, starter) => { cloud.patchBot(starter.id, { name: "Jarvis" }); })));
+      it("its own MausBot with memory", async () => stays(await after((_cloud, starter) => { writeMemoryDoc(starter.id, "memory/clients.md", "Acme pays on the 5th.\n"); })));
+      it("a second conversation with its own MausBot", async () => stays(await after((cloud, starter) => { cloud.patchBot(starter.id, { tasks: [...(starter.tasks ?? []), { id: "task-2", threadId: "t-second", title: "Second" }] as never }); })));
+    });
+
+    it("a copy never takes the Chief's role from a bot the person used or chose on My Cloud", async () => {
+      // My Cloud's own MausBot was used: it stays the MausBot and the Chief.
+      const used = new Store(selection);
+      used.seedIfEmpty();
+      const theirs = boot(used)!;
+      used.appendMessage(theirs.threadId, { role: "user", kind: "text", text: "Hi" });
+      used.patchBot(theirs.id, { managedSections: ["Mine"] });
+      const arriving = used.createBot({ name: "MausBot" }, { id: "desk-maus-000012", seedMessages: false });
+      expect(await arrive(used, arriving.id, fields({ defaultBot: {}, chiefOfStaff: true, managedSections: ["General"] }), "Amit's MacBook", { copy: true, first: true, sourceDefault: true })).toBe(200);
+      expect(used.bots.filter((bot) => bot.chiefOfStaff).map((bot) => bot.id)).toEqual([theirs.id]);
+      expect(used.bot(theirs.id)).toMatchObject({ managedSections: ["Mine"] });
+      expect(used.bot(theirs.id)?.hidden).toBeFalsy();
+      expect(placeMausBots(used).map((bot) => bot.id)).toEqual([theirs.id]);
+      expect(used.bot(arriving.id)).toMatchObject({ name: "MausBot (from Amit's MacBook)" });
+      expect([used.bot(arriving.id)?.chiefOfStaff, used.bot(arriving.id)?.managedSections]).toEqual([undefined, undefined]);
+    });
+
+    it("a copy leaves a Chief the person chose on My Cloud, though its own MausBot was never used", async () => {
+      const cloud = new Store(selection);
+      cloud.seedIfEmpty();
+      boot(cloud);
+      const own = placeMausBots(cloud)[0]!;
+      const lee = cloud.createBot({ name: "Lee" }, { id: "cloud-lee-000013", seedMessages: false });
+      cloud.setChiefOfStaff(lee.id);
+      const maus = cloud.createBot({ name: "MausBot" }, { id: "desk-maus-000014", seedMessages: false });
+      expect(await arrive(cloud, maus.id, fields({ defaultBot: {}, chiefOfStaff: true }), "Amit's MacBook", { copy: true, first: true, sourceDefault: true })).toBe(200);
+      expect(cloud.bots.filter((bot) => bot.chiefOfStaff).map((bot) => bot.id)).toEqual([lee.id]);
+      expect(placeMausBots(cloud).map((bot) => bot.id), "and My Cloud's own MausBot stays the MausBot, shown").toEqual([own.id]);
+      expect([Boolean(cloud.bot(own.id)?.hidden), cloud.bot(maus.id)?.name]).toEqual([false, "MausBot (from Amit's MacBook)"]);
+    });
+
+    it("on a My Cloud nobody used, a copy gives the Chief's role to nothing but this computer's MausBot arriving for the first time", async () => {
+      const cloud = new Store(selection);
+      cloud.seedIfEmpty();
+      boot(cloud);
+      const starter = placeMausBots(cloud)[0]!;
+      // This computer's Chief that is not its MausBot.
+      const pixel = cloud.createBot({ name: "Pixel" }, { id: "desk-chief-00015", seedMessages: false });
+      expect(await arrive(cloud, pixel.id, fields({ chiefOfStaff: true, managedSections: ["General"] }), "Amit's MacBook", { copy: true, first: true })).toBe(200);
+      expect(cloud.bot(pixel.id)?.managedSections).toBeUndefined();
+      // Its MausBot on a copy that does not say it is arriving.
+      const later = cloud.createBot({ name: "MausBot" }, { id: "desk-maus-000016", seedMessages: false });
+      expect(await arrive(cloud, later.id, { chiefOfStaff: true, managedSections: ["General"] }, "Amit's MacBook", { copy: true, sourceDefault: true })).toBe(200);
+      expect(cloud.bots.filter((bot) => bot.chiefOfStaff).map((bot) => bot.id)).toEqual([starter.id]);
+      expect(cloud.bot(starter.id)?.hidden).toBeFalsy();
+    });
+
+    it("still makes one MausBot on My Cloud when this computer's arrives renamed and with its own picture", async () => {
       const cloud = new Store(selection);
       cloud.seedIfEmpty();
       boot(cloud);
@@ -339,24 +471,24 @@ describe("Advance Grok, every person's helper", () => {
       expect(cloud.bot(starter.id)?.defaultBot).toBeUndefined();
     });
 
-    it("keeps a My Cloud Advance Grok someone already used as the Advance Grok, and the arriving one becomes an ordinary bot named for its computer (email 1a1c22b6)", async () => {
+    it("keeps a My Cloud MausBot someone already used as the MausBot, and the arriving one becomes an ordinary bot named for its computer (email 1a1c22b6)", async () => {
       const cloud = new Store(selection);
       cloud.seedIfEmpty();
       const theirs = boot(cloud)!;
       cloud.appendMessage(theirs.threadId, { role: "user", kind: "text", text: "Hi" });
-      const arriving = cloud.createBot({ name: "Advance Grok" }, { id: "desk-maus-000002", seedMessages: false });
+      const arriving = cloud.createBot({ name: "MausBot" }, { id: "desk-maus-000002", seedMessages: false });
       expect(await arrive(cloud, arriving.id, fields({ defaultBot: {}, sidebarHidden: true }), "Amit's MacBook")).toBe(200);
       expect(placeMausBots(cloud).map((bot) => bot.id)).toEqual([theirs.id]);
-      expect(cloud.bot(theirs.id)).toMatchObject({ name: "Advance Grok", chiefOfStaff: true });
+      expect(cloud.bot(theirs.id)).toMatchObject({ name: "MausBot", chiefOfStaff: true });
       expect(cloud.bot(theirs.id)?.hidden).toBeFalsy();
       const moved = cloud.bot(arriving.id)!;
-      expect(moved).toMatchObject({ name: "Advance Grok (from Amit's MacBook)" });
+      expect(moved).toMatchObject({ name: "MausBot (from Amit's MacBook)" });
       expect([moved.defaultBot, moved.sidebarHidden, moved.hidden]).toEqual([undefined, undefined, undefined]);
       expect(defaultBotPatchRefusal(moved, { hidden: true })).toBeNull();
       expect(defaultBotPatchRefusal(cloud.bot(theirs.id), { hidden: true })).toContain("can't be deleted or archived");
       expect(boot(cloud)?.id).toBe(theirs.id);
       // A Mac MausBot that was the Chief there doesn't take the crown from the one kept here.
-      const chief = cloud.createBot({ name: "Advance Grok" }, { id: "desk-maus-000006", seedMessages: false });
+      const chief = cloud.createBot({ name: "MausBot" }, { id: "desk-maus-000006", seedMessages: false });
       expect(await arrive(cloud, chief.id, fields({ defaultBot: {}, chiefOfStaff: true }), "Amit's MacBook")).toBe(200);
       expect(cloud.bots.filter((bot) => bot.chiefOfStaff).map((bot) => bot.id)).toEqual([theirs.id]);
       // Nor on a later pass that sends only its Chief fields: the computer it comes from says it is the MausBot there.
@@ -366,7 +498,7 @@ describe("Advance Grok, every person's helper", () => {
       // Nor from a Chief here that is not the MausBot.
       const lee = cloud.createBot({ name: "Lee" }, { id: "cloud-lee-000008", seedMessages: false });
       cloud.setChiefOfStaff(lee.id);
-      const third = cloud.createBot({ name: "Advance Grok" }, { id: "desk-maus-000009", seedMessages: false });
+      const third = cloud.createBot({ name: "MausBot" }, { id: "desk-maus-000009", seedMessages: false });
       expect(await arrive(cloud, third.id, fields({ defaultBot: {}, chiefOfStaff: true, managedSections: ["General"] }), "Amit's MacBook")).toBe(200);
       expect(cloud.bots.filter((bot) => bot.chiefOfStaff).map((bot) => bot.id)).toEqual([lee.id]);
       // A Chief that is not a MausBot takes the crown.
@@ -375,7 +507,7 @@ describe("Advance Grok, every person's helper", () => {
       expect(cloud.bots.filter((bot) => bot.chiefOfStaff).map((bot) => bot.id)).toEqual([ada.id]);
     });
 
-    it("keeps a used Advance Grok here and leaves a renamed arriving one its own name, or names an unknown computer plainly", async () => {
+    it("keeps a used MausBot here and leaves a renamed arriving one its own name, or names an unknown computer plainly", async () => {
       const cloud = new Store(selection);
       const theirs = boot(cloud)!;
       cloud.patchBot(theirs.id, { soul: "Answer in French." });
@@ -383,13 +515,13 @@ describe("Advance Grok, every person's helper", () => {
       expect(await arrive(cloud, jarvis.id, fields({ defaultBot: {} }), "Amit's MacBook")).toBe(200);
       expect(cloud.bot(jarvis.id)).toMatchObject({ name: "Jarvis" });
       expect(cloud.bot(jarvis.id)?.defaultBot).toBeUndefined();
-      const unnamed = cloud.createBot({ name: "Advance Grok" }, { id: "desk-maus-000005", seedMessages: false });
+      const unnamed = cloud.createBot({ name: "MausBot" }, { id: "desk-maus-000005", seedMessages: false });
       expect(await arrive(cloud, unnamed.id, fields({ defaultBot: {} }))).toBe(200);
-      expect(cloud.bot(unnamed.id)).toMatchObject({ name: "Advance Grok (from another computer)" });
+      expect(cloud.bot(unnamed.id)).toMatchObject({ name: "MausBot (from another computer)" });
       expect(placeMausBots(cloud).map((bot) => bot.id)).toEqual([theirs.id]);
     });
 
-    it("comes home to exactly the one Advance Grok My Cloud had, and makes none", () => {
+    it("comes home to exactly the one MausBot My Cloud had, and makes none", () => {
       const cloud = new Store(selection);
       cloud.seedIfEmpty();
       const mausOnCloud = boot(cloud)!;

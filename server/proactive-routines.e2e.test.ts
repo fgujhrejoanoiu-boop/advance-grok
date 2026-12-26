@@ -47,7 +47,7 @@ function inbox(apps: FakeConnectedApps, now: number) {
   }];
 }
 
-describe("Advance Grok keeps an eye on the day, hidden from the sidebar", () => {
+describe("MausBot keeps an eye on the day, hidden from the sidebar", () => {
   let apps: FakeConnectedApps;
   let fixture: Fixture;
   let api: ReturnType<typeof client>;
@@ -83,7 +83,7 @@ describe("Advance Grok keeps an eye on the day, hidden from the sidebar", () => 
     return (await runs()).find((run) => run.id === id);
   };
 
-  it("a personal install's Advance Grok has the one default watch: checks, reads and drafts only, delivered to the brief", async () => {
+  it("a personal install's MausBot has the one default watch: checks, reads and drafts only, delivered to the brief", async () => {
     expect((await api("GET", "/api/routines")).routines.filter((routine: any) => routine.deliver === "brief")).toHaveLength(1);
     expect(watch).toMatchObject({ name: "Keep an eye on my day", enabled: true, checks: ["calendar", "mail", "runs"], access: "read-and-draft", deliver: "brief",
       schedule: { type: "interval", everyMinutes: 15 } });
@@ -133,7 +133,7 @@ describe("Advance Grok keeps an eye on the day, hidden from the sidebar", () => 
     expect(widgetActions(card.widget.root as WidgetRoot).map((entry) => entry.label)).toEqual(expect.arrayContaining(["Draft a reply to Ada", "Dismiss Ada's email", "Join"]));
     expect(rows.some((message) => message.automation?.runId === run.id)).toBe(false);
     const told = (await api("GET", "/api/notifications")).notifications as any[];
-    expect(told.findLast((entry) => entry.kind === "brief"), "the notification opens Advance Grok's chat").toMatchObject({ botId: chief.id, threadId: chief.threadId });
+    expect(told.findLast((entry) => entry.kind === "brief"), "the notification opens MausBot's chat").toMatchObject({ botId: chief.id, threadId: chief.threadId });
   });
 
   it("the same mail again is nothing new: no second turn", async () => {
@@ -190,23 +190,24 @@ describe("Advance Grok keeps an eye on the day, hidden from the sidebar", () => 
     delete apps.gmailError;
   });
 
-  it("a Advance Grok limited to some Gmail accounts names one of them in every read, also while the account lookup fails", async () => {
+  it("a MausBot limited to some Gmail accounts names the one connected here in every read, from one read of the connected apps list", async () => {
     apps.accounts = { gmail: [{ id: "ca_other", status: "ACTIVE" }, { id: "ca_mine", status: "ACTIVE" }] };
     await api("PATCH", `/api/bots/${chief.id}`, { connectorScopes: { apps: { gmail: "read", googlecalendar: "read" }, accounts: { gmail: ["ca_gone", "ca_mine"] } } });
     const gmailAccounts = () => apps.calls.filter((call) => call.tool.startsWith("GMAIL_")).map((call) => call.item.account);
-    // The check's connected list answers; the account lookup after it does not, so the reads name the first allowed one.
+    // The list answers the check once: a read that asked again would name the first allowed account.
     apps.inventoryFailsAfter = 1;
     apps.calls.length = 0;
     await settled((await runNow()).id);
-    expect(apps.inventoryFailsAfter).toBeLessThan(0);
     expect(gmailAccounts().length).toBeGreaterThan(0);
-    expect(new Set(gmailAccounts())).toEqual(new Set(["ca_gone"]));
+    expect(new Set(gmailAccounts())).toEqual(new Set(["ca_mine"]));
     for (const call of apps.calls.filter((one) => one.tool.startsWith("GOOGLECALENDAR_"))) expect(call.item).not.toHaveProperty("account");
-    // The lookup answers again: the next check asks it and reads the allowed account that is active.
-    delete apps.inventoryFailsAfter;
+    // While it does not answer nothing is read; the next check asks again.
     apps.calls.length = 0;
     await settled((await runNow()).id);
-    expect(gmailAccounts().length).toBeGreaterThan(0);
+    expect(apps.inventoryFailsAfter).toBeLessThan(0);
+    expect(apps.calls).toEqual([]);
+    delete apps.inventoryFailsAfter;
+    await settled((await runNow()).id);
     expect(new Set(gmailAccounts())).toEqual(new Set(["ca_mine"]));
     apps.accounts = {};
   });

@@ -4,7 +4,7 @@ Ask a bot in ordinary language, for example:
 
 > Prepare a report at 9 am on the first of every month, in Asia/Kolkata.
 
-The bot turns calendar timing into a cron expression, and Advance Grok validates
+The bot turns calendar timing into a cron expression, and OpenMausBot validates
 it. The change applies at once; its card shows the rule, its timezone and the
 next three dates, with Edit, Pause and Undo. The scheduler wakes the bot at the
 matching time; no model runs in the background to check the date.
@@ -42,7 +42,7 @@ which becomes "Checked back Fri 9:00" once it runs. Cancel is optional.
 - **Limits:** at least a minute and at most 90 days ahead; 10 waiting per
   conversation and 50 per bot. Over a limit the bot is told why in one line.
 - **Reliable:** each check-back is kept in `check-backs.json`. The desktop runs
-  them only while Advance Grok is running; a check-back that came due while the
+  them only while OpenMausBot is running; a check-back that came due while the
   computer slept or the app was closed runs once, late, when it is back, and
   its turn says it is late. A Cloud wakes for the next one. One that was being
   started when the server stopped is closed with a line, never started twice.
@@ -65,7 +65,7 @@ it with a new time turns it back on.
 
 Deleting a bot deletes its schedules and webhooks too, and their runs. A
 webhook's address stops working at once. Automations left behind by a bot
-deleted in an earlier version are removed the next time Advance Grok starts, and
+deleted in an earlier version are removed the next time OpenMausBot starts, and
 never run meanwhile.
 
 ## Advanced cron
@@ -110,20 +110,24 @@ use an appropriate event/webhook workflow instead of a fake weekly schedule.
   own model works on its Boat. The agent tools call these `run_on: "maus"` and
   `run_on: "box"`; legacy stored `runOn: "cloud"` still means Boat and is not
   migrated to a different runner.
-- Advance Grok must be running to dispatch routines, including cloud-targeted
+- OpenMausBot must be running to dispatch routines, including cloud-targeted
   routines. There is no external always-on scheduling service: the schedule
   runs inside the app on your computer — it is not Grok's or anyone's cloud —
   so a sleeping computer or a quit app runs nothing, and the app cannot wake
-  a sleeping Mac. The desktop app does the one thing it can: while plugged
-  in, it keeps the computer from idle-sleeping for the hour before a due
-  routine and while one runs (Automations → *Keep this computer awake for
-  routines*, on by default; a closed lid still sleeps). For true 24/7, run
-  Advance Grok on a VPS — see [deploy-vps.md](deploy-vps.md).
+  a sleeping Mac. The desktop app does the one thing it can: it keeps the
+  computer from idle-sleeping while a bot works, plugged in or on battery,
+  and lets go about a minute after; while plugged in, also for the hour
+  before a due routine and while a due run's cloud computer wakes
+  (Automations → *Keep this computer awake while bots work and for scheduled
+  automations*, on by default). A closed lid still sleeps, a bot waiting for
+  an answer holds nothing, and some Windows laptops on battery still sleep a
+  few minutes after their usual time. For true 24/7, run OpenMausBot on a VPS
+  — see [deploy-vps.md](deploy-vps.md).
 - Catching up after downtime (the app closed, the computer asleep, a Cloud
   home off or restarting): for each routine, the newest occurrence that came
   due meanwhile runs late, if it is no more than 12 hours past its time, and
   the ones before it close on one **Missed** row that counts them and says why
-  ("Missed 3 scheduled runs because this computer was asleep or Advance Grok
+  ("Missed 3 scheduled runs because this computer was asleep or OpenMausBot
   was not running"; on a Cloud, "because this Cloud was asleep or
   restarting"). That row is shown as already seen: the newest one is running,
   so it asks nothing of you. When even the newest is more than 12 hours old,
@@ -136,6 +140,15 @@ use an appropriate event/webhook workflow instead of a fake weekly schedule.
   run's start (a pass ended after the run came due), the row says that
   instead ("…because the scheduler was held up starting another run") and the
   occurrences passed over are not counted as missed in the health report.
+  **Missed while offline** (the routine's editor, under *Stop a run after*):
+  *Run once when back online* is the default and is what is described above.
+  *Skip missed runs* runs none of them: every occurrence that came due while
+  nothing could start it closes on one Missed row that is shown as already
+  seen, and the routine waits for its next scheduled time. With *Run once
+  when back online* you can also choose how late the newest one may still be
+  (30 minutes to 7 days; 12 hours when left unset). A routine with checks
+  always runs its one check however late it is found, and a "when my limit
+  resets" routine ignores this setting.
   Queued/running/waiting work for the same cron routine does not accumulate
   overlapping copies (a run is waiting while teammates still owe it results on
   the job runtime, docs/runtime-contract.md §9).
@@ -292,12 +305,12 @@ use an appropriate event/webhook workflow instead of a fake weekly schedule.
 - An unattended run (scheduled, webhook or Run now) recovers from a passing
   failure by itself, the same on the desktop, a headless server and a Cloud
   home (`server/routine-recovery.ts`):
-  - Its engine stalled, Advance Grok restarted while it ran, the provider
+  - Its engine stalled, OpenMausBot restarted while it ran, the provider
     rate-limited it, or the provider failed for a moment: it starts once more
     in the same conversation after a short wait (15 s; a minute after a rate
     limit), told to check what its first start already did. A second failure
     fails it: "Failed after one automatic retry: …".
-  - A run that a shutdown or crash cut off is picked up once when Advance Grok
+  - A run that a shutdown or crash cut off is picked up once when OpenMausBot
     starts again; the same run, never a copy.
   - Its bot or conversation was busy when it started: it waits there,
     checking every 30 s, for up to an hour.

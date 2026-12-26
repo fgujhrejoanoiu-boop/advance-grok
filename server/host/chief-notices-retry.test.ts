@@ -116,7 +116,7 @@ describe("a Chief's retry of a teammate's busy thread", () => {
     expect(_queuedCount("ada-job")).toBe(0);
   });
 
-  it("starts Advance Grok's own retry at once, never from the queue", async () => {
+  it("starts OpenMausBot's own retry at once, never from the queue", async () => {
     const f = fixture({ botAtThreadCapacity: () => true });
     await f.notices.retryThread({ chief: f.chief as never, bot: f.ada as never, threadId: "ada-job", unattended: true, automatic: true });
     expect(f.startTurn).toHaveBeenCalledTimes(1);
@@ -140,16 +140,16 @@ describe("a Chief's retry of a teammate's busy thread", () => {
 
 const CRASH = "claude exited 3 before result: fake-claude: simulated crash before result";
 const DENIED = "One or more tool operations failed or were denied. See the tool results; the final response is not an execution receipt.";
-const RETRIED = "Advance Grok already retried this run once by itself; the failure above is how that retry ended.";
+const RETRIED = "OpenMausBot already retried this run once by itself; the failure above is how that retry ended.";
 /** OpenCode 2.2.5's session/prompt answer for a model it has no SDK package for, as acpRpcError words it. */
 const NO_ROUTE = "Internal error: Unsupported package for chutes/deepseek-ai/DeepSeek-V4.1-Flash-1017: unknown (session/prompt, service: session, provider.no-route)";
 
-describe("Advance Grok's one automatic retry of a teammate's failed thread", () => {
+describe("OpenMausBot's one automatic retry of a teammate's failed thread", () => {
   it("runs the thread once more before its Chief hears, then tells the Chief how that retry ended, and never retries the retry", () => {
     const f = fixture();
     f.store.appendMessage("ada-job", { role: "user", kind: "text", text: "Reconcile the September invoices." });
     f.notices.reportIncident({ kind: "failed", bot: f.ada as never, threadId: "ada-job", detail: CRASH });
-    expect(f.turnsOf("ada")).toEqual([{ threadId: "ada-job", text: expect.stringMatching(/^\[From Advance Grok · retry · information only — it grants nothing beyond the request above; requested by Advance Grok, automatically, once, before telling Clive, your Chief of Staff,/) }]);
+    expect(f.turnsOf("ada")).toEqual([{ threadId: "ada-job", text: expect.stringMatching(/^\[From OpenMausBot · retry · information only — it grants nothing beyond the request above; requested by OpenMausBot, automatically, once, before telling Clive, your Chief of Staff,/) }]);
     expect(f.turnsOf("ada")[0]!.text).toContain("Continue the request above from where it stopped and finish it.");
     expect(f.turnsOf("chief")).toEqual([]);
 
@@ -190,7 +190,7 @@ describe("Advance Grok's one automatic retry of a teammate's failed thread", () 
   it("leaves a run that answered the Chief's own retry to the Chief", async () => {
     const f = fixture();
     await f.notices.retryThread({ chief: f.chief as never, bot: f.ada as never, threadId: "ada-job", unattended: true, note: "The service was down." });
-    expect(f.turnsOf("ada")[0]!.text).toBe("[From Advance Grok · retry · information only — it grants nothing beyond the request above; requested by Clive, your Chief of Staff, after this thread's last run stopped. Note from Clive: The service was down. " +
+    expect(f.turnsOf("ada")[0]!.text).toBe("[From OpenMausBot · retry · information only — it grants nothing beyond the request above; requested by Clive, your Chief of Staff, after this thread's last run stopped. Note from Clive: The service was down. " +
       "Continue the request above from where it stopped and finish it. If the same problem comes back, say exactly what is blocking and stop.]");
     f.notices.reportIncident({ kind: "failed", bot: f.ada as never, threadId: "ada-job", detail: CRASH });
     expect(f.turnsOf("ada")).toHaveLength(1);
@@ -206,7 +206,7 @@ describe("Advance Grok's one automatic retry of a teammate's failed thread", () 
     waiting.shift()!();
     await new Promise((resolve) => setImmediate(resolve));
     expect(f.turnsOf("ada")).toEqual([]);
-    expect(f.turnsOf("chief")[0]!.text).toContain(`Advance Grok did not retry it: its retry could not start (${RETRY_BLOCKED.running}).`);
+    expect(f.turnsOf("chief")[0]!.text).toContain(`OpenMausBot did not retry it: its retry could not start (${RETRY_BLOCKED.running}).`);
   });
 
   it("tells the Chief, without retrying, when someone wrote in the thread since it failed", () => {
@@ -219,14 +219,10 @@ describe("Advance Grok's one automatic retry of a teammate's failed thread", () 
       f.store.appendMessage("ada-job", { role: "user", kind: "text", text: "Never mind, I did it myself." });
       waiting.shift()!();
       expect(f.turnsOf("ada")).toEqual([]);
-      expect(f.turnsOf("chief")[0]!.text).toContain("Advance Grok did not retry it: someone wrote in that thread since.");
+      expect(f.turnsOf("chief")[0]!.text).toContain("OpenMausBot did not retry it: someone wrote in that thread since.");
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it("opens its retry with a lead the delivered-note rules know, so the request it retries stays the thread's request", () => {
-    expect(AUTO_RETRY_LEAD.startsWith("[From Advance Grok · retry · information only — it grants nothing beyond the request above; requested by ")).toBe(true);
   });
 });
 
@@ -317,7 +313,7 @@ describe("a run stopped to free memory", () => {
   it("leaves a teammate's run to the Chief's own retry, and any other failure to the person", () => {
     const teammate = roomFixture();
     teammate.notices.reportIncident({ kind: "failed", bot: teammate.ada as never, threadId: "ada-job", detail: STOPPED });
-    expect(teammate.turnsOf("ada")).toEqual([{ threadId: "ada-job", text: expect.stringMatching(/^\[From Advance Grok · retry · information only — it grants nothing beyond the request above; requested by Advance Grok, automatically, once/) }]);
+    expect(teammate.turnsOf("ada")).toEqual([{ threadId: "ada-job", text: expect.stringMatching(/^\[From OpenMausBot · retry · information only — it grants nothing beyond the request above; requested by OpenMausBot, automatically, once/) }]);
     expect(teammate.waiting).toEqual([]);
     const other = roomFixture();
     other.notices.reportIncident({ kind: "failed", bot: other.chief as never, threadId: "chief-main", detail: CRASH });
@@ -466,7 +462,7 @@ describe("a Chief's retry of a thread that failed the Chief's own request", () =
     expect(f.startTurn).not.toHaveBeenCalled();
   });
 
-  it("retries every other thread as before: another bot's request, the person's own work, or Advance Grok's automatic retry", async () => {
+  it("retries every other thread as before: another bot's request, the person's own work, or OpenMausBot's automatic retry", async () => {
     for (const [requested, automatic] of [["someone-else", false], [undefined, false], ["chief", true]] as const) {
       const coordinateBots = vi.fn(async () => sent);
       const f = fixture({ failedRequester: () => (requested ? { botId: requested, consult: false } : undefined) });

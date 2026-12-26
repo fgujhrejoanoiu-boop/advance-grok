@@ -1,20 +1,20 @@
-# Deploy Advance Grok on a VPS
+# Deploy OpenMausBot on a VPS
 
-To keep Advance Grok and its agents on your current computer and use a VPS only as a
+To keep MausBot and its agents on your current computer and use a VPS only as a
 bot’s remote desktop, see [Bring Your Own VPS](byo-vps.md) and the
 [published setup guide](https://docs.openmausbot.com/docs/computers/byo-vps).
 
-From a blank Linux server to Advance Grok running on it around the clock, reachable from your laptop, the desktop app and your phone, with your bots working while every laptop is closed. It assumes nothing beyond being able to open a terminal and paste commands. About twenty minutes, most of it waiting.
+From a blank Linux server to OpenMausBot running on it around the clock, reachable from your laptop, the desktop app and your phone, with your bots working while every laptop is closed. It assumes nothing beyond being able to open a terminal and paste commands. About twenty minutes, most of it waiting.
 
 ## Quick start: one command on your own domain
 
 For a fresh Ubuntu 22.04 or 24.04 server (x86-64, at least 2 CPUs, 4 GB of memory and 20 GB of free disk) and a domain name whose A record already points at it:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/fgujhrejoanoiu-boop/advance-grok/main/deploy/install.sh | sudo sh -s -- --domain maus.example.com
+curl -fsSL https://raw.githubusercontent.com/milind-soni/OpenMausBot/main/deploy/install.sh | sudo sh -s -- --domain maus.example.com
 ```
 
-The installer ([`deploy/install.sh`](https://github.com/fgujhrejoanoiu-boop/advance-grok/blob/main/deploy/install.sh)) does path B below for you and ends with Advance Grok answering at `https://maus.example.com`.
+The installer ([`deploy/install.sh`](https://github.com/milind-soni/OpenMausBot/blob/main/deploy/install.sh)) does path B below for you and ends with MausBot answering at `https://maus.example.com`.
 
 **It checks the server first, and changes nothing while it checks.** Each check that fails prints one sentence saying what to fix, and nothing is installed until all pass:
 
@@ -22,7 +22,7 @@ The installer ([`deploy/install.sh`](https://github.com/fgujhrejoanoiu-boop/adva
 |---|---|
 | Operating system | Ubuntu 22.04 or 24.04 |
 | Processor | x86-64, 2 cores or more |
-| Memory | 4 GB or more (8 GB suggested) |
+| Memory | a 4 GB server or larger (8 GB suggested); it passes from 3.5 GB, as a 4 GB server shows about 3.7 GB |
 | Free disk | 20 GB or more, where the install and Docker keep their files |
 | Docker | Docker 24 or newer with the Compose plugin, running, not rootless |
 | Ports | 80 and 443 are free |
@@ -31,12 +31,12 @@ The installer ([`deploy/install.sh`](https://github.com/fgujhrejoanoiu-boop/adva
 | User namespaces | switched on, for the bots' sandbox |
 | Bots' sandbox | AppArmor is on with its tools, as it is on a stock Ubuntu |
 | Clock | within five minutes of the internet's |
-| Version | a Advance Grok release to install was found |
+| Version | a MausBot release to install was found |
 
 To run only the checks, add `--check`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/fgujhrejoanoiu-boop/advance-grok/main/deploy/install.sh | sudo sh -s -- --check --domain maus.example.com
+curl -fsSL https://raw.githubusercontent.com/milind-soni/OpenMausBot/main/deploy/install.sh | sudo sh -s -- --check --domain maus.example.com
 ```
 
 If Docker is missing, the installer asks before installing it with Docker's official script (`get.docker.com`); `--install-docker` says yes ahead of time. It installs nothing else on the server.
@@ -47,7 +47,7 @@ If Docker is missing, the installer asks before installing it with Docker's offi
 |---|---|
 | `compose.yaml`, `Caddyfile` | the same server-plus-Caddy setup as path B, Caddy in its own container reaching the server over a socket; written again on every run |
 | `.env` | your settings: `DOMAIN`, the pinned version (`OMB_IMAGE`) and anything you add, such as [who may sign in with an email](self-hosting.md#sign-in-with-your-email). The installer keeps your lines |
-| `data/` | everything Advance Grok stores: chats, bots, engine sign-ins, paired devices. Never touched once it exists |
+| `data/` | everything MausBot stores: chats, bots, engine sign-ins, paired devices. Never touched once it exists |
 | `caddy/` | the HTTPS certificates |
 | `update.sh` | the update command, once this repository has it (see below) |
 | `compose.box.yaml`, `box/` | the sandbox's settings and the files that prepare the server for it |
@@ -56,7 +56,7 @@ If Docker is missing, the installer asks before installing it with Docker's offi
 
 It runs the newest release, pinned by its version; once a `stable` channel is published it follows that instead. If that version has no bots' sandbox, the checks (`--check` too) say so before anything is downloaded. It never runs `latest`, which follows every commit. It then waits until the server reports healthy and `https://maus.example.com` answers with a valid certificate, and prints the address.
 
-**The bots' sandbox.** A Advance Grok version with the hardened profile runs every bot in a sandbox, away from the server's settings, keys and other bots' files, and Docker's defaults do not let a container build one. For such a version the installer prepares the server (a seccomp profile in `/etc/mausbot` and an AppArmor profile in `/etc/apparmor.d`, the two the Advance Grok connector installs), starts the server with the four security settings in `compose.box.yaml` (no `--privileged`, no added capability), and then runs the server's own self-check, which among other things confirms that a bot cannot read `config.json`. If a check fails that means a bot could reach something it must not, or that bots would not work, the installer names it and does not report success; so does a self-check that gives no answer, or a check the installer has never heard of. Five checks that are about neither (the kernel keyring, the sandbox's host name, the CPU list, a hosting provider's address, and reaching the public internet) only print a note. For a version without the hardened profile it says the sandbox is not there yet; run the install command again after updating to one that has it. `--no-sandbox` skips all of this, for a server only you sign in to on a host without AppArmor.
+**The bots' sandbox.** A MausBot version with the hardened profile runs every bot in a sandbox, away from the server's settings, keys and other bots' files, and Docker's defaults do not let a container build one. For such a version the installer prepares the server (a seccomp profile in `/etc/mausbot` and an AppArmor profile in `/etc/apparmor.d`, the two the MausBot connector installs), starts the server with the four security settings in `compose.box.yaml` (no `--privileged`, no added capability), and then runs the server's own self-check, which among other things confirms that a bot cannot read `config.json`. If a check fails that means a bot could reach something it must not, or that bots would not work, the installer names it and does not report success; so does a self-check that gives no answer, or a check the installer has never heard of. The server is stopped then, and the installer prints what to run: `update.sh --rollback` if the last update brought this version and its copy of the data is still there, and the self-check on its own, which leaves the server stopped. Six checks that are about neither (the kernel keyring, the sandbox's host name, the CPU list, a hosting provider's address, reaching the public internet, and a bot's own user namespaces) only print a note. For a version without the hardened profile it says the sandbox is not there yet; run the install command again after updating to one that has it. `--no-sandbox` skips all of this, for a server only you sign in to on a host without AppArmor. The installer doesn't offer it on a server with SDK customers, whose keys a bot could then read.
 
 **Sign in as the first admin** with a one-time link made on the server. Run in a terminal, the installer makes one and prints it when it finishes. It does not when its output goes anywhere else, such as a log, because whoever reads the link can sign in as the admin until it is used or expires. To make one yourself:
 
@@ -68,7 +68,8 @@ Open the link it prints, or paste it into the desktop app under **＋ → Connec
 
 - **Update:** `sudo /opt/openmausbot/update.sh`, which backs the data up, checks the new version's health and puts the old one back if it fails. The installer places it once this repository has it and prints the command when it finishes; until then, running the install command again moves to the newest release. `update.sh` pins the version by digest in `.env`, and a later run of the installer keeps that pin.
 - **Repair:** run the install command again. It checks the server, rewrites its own files and leaves `.env` and `data/` alone. That also moves an install made before Caddy got its own container: Caddy then shared the server's network, and HTTPS went down whenever the server restarted without it.
-- **Stop:** `--uninstall` stops the server and removes its containers. It deletes nothing: your data stays in `/opt/openmausbot/data`.
+- **Stop:** `--uninstall` stops the server and removes its containers and the in-memory volume of its sockets. It deletes nothing else: your data stays in `/opt/openmausbot/data`, and the images stay in Docker for a later install.
+- **The `openmausbot` command:** `sudo /opt/openmausbot/openmausbot …` runs it in the server's container, for example `help`, `pair` or the [embedded platform's](platform-operators.md#on-the-server-itself) `platform provision` (from 0.1.217). An install made before the installer placed it gets it when the install command runs again. `update.sh` renews it with the server, and puts the old one back on a rollback. An `update.sh` from 0.1.219 or older doesn't: once the server runs a newer version, run the install command again, which renews both.
 - **Every other command in this guide** that starts `docker compose` for path B works from `/opt/openmausbot`.
 - **What the installer contacts:** the registries and Let's Encrypt from the table, GitHub's release list, this repository's files on `raw.githubusercontent.com`, and `cloudflare.com/cdn-cgi/trace` to learn the server's public address for the DNS check. It sends no telemetry.
 - **Behind a load balancer or NAT** that forwards ports 80 and 443 to the server, set `OMB_INSTALL_SKIP_DNS=1` to skip the DNS check.
@@ -83,11 +84,11 @@ Three ways to make the server reachable are covered. Pick one; the rest of the g
 
 | | You need | Who can reach it | Best for |
 |---|---|---|---|
-| **A. Public address, no domain** (`serve --tunnel`) | an Advance Grok account (email code) | anyone with a pairing code, over HTTPS | the fastest path; a phone on cellular |
+| **A. Public address, no domain** (`serve --tunnel`) | an OpenMausBot account (email code) | anyone with a pairing code, over HTTPS | the fastest path; a phone on cellular |
 | **B. Your own domain** (Docker + Caddy) | a domain name, ports 80/443 | anyone with a pairing code, over HTTPS | a permanent address you own |
 | **C. Your Tailscale network** (`serve --tailscale`) | Tailscale on the server and your devices | only your tailnet | the most private; nothing public at all |
 
-Only need the phone app? Add `--relay` to path B or C on a machine signed in with `openmausbot login --relay` (never on a machine with a path A address), or use it on its own: the app pairs by QR through Advance Grok Relay, end-to-end encrypted, with no domain, open port or VPN. See [Phones through Advance Grok Relay](phone-relay-server.md).
+Only need the phone app? Add `--relay` to path B or C on a machine signed in with `openmausbot login --relay` (never on a machine with a path A address), or use it on its own: the app pairs by QR through MausBot Relay, end-to-end encrypted, with no domain, open port or VPN. See [Phones through MausBot Relay](phone-relay-server.md).
 
 Whichever you pick, the login is the same: you **pair** each device once with a short code and it stays signed in. A session lasts 30 days; using it with half that or less left renews it to a full 30, up to 180 days from pairing (`OMB_SESSION_TTL_DAYS` and `OMB_SESSION_MAX_DAYS` change both numbers). There is no password.
 
@@ -157,7 +158,7 @@ npx openmausbot account login          # once: an emailed code signs this machin
 npx openmausbot serve --tunnel # runs the server there and prints the pairing link with a QR code
 ```
 
-`setup` connects an AI provider; it is separate from the Advance Grok account.
+`setup` connects an AI provider; it is separate from the OpenMausBot account.
 Use Codex's device-code option over SSH, or enter a hidden API key for a
 chat-only connection. More engines can be added later. See [CLI setup](cli-onboarding.md).
 
@@ -184,7 +185,7 @@ The [installer](#quick-start-one-command-on-your-own-domain) does these steps fo
 3. **Get the deploy files and set the name:**
 
    ```sh
-   git clone https://github.com/fgujhrejoanoiu-boop/advance-grok && cd OpenMausBot/deploy
+   git clone https://github.com/milind-soni/OpenMausBot && cd OpenMausBot/deploy
    cp .env.example .env
    nano .env                # DOMAIN=maus.example.com ; ENGINES=@anthropic-ai/claude-code @openai/codex
    ```
@@ -244,7 +245,7 @@ gets its own isolated session whose logins persist across restarts.
 
 ## Install and sign the engines in
 
-The npm Advance Grok package does not install model engine CLIs. For paths A and C,
+The npm OpenMausBot package does not install model engine CLIs. For paths A and C,
 install the engine you use in the service account, then sign it in. For example,
 from the `maus` shell, for Claude:
 
@@ -260,7 +261,7 @@ engines you use. For path B, run the installed CLI inside the container, for
 example `docker compose exec omb claude`.
 
 Engine logins belong to the service user's home (for example `~/.codex` and
-`~/.claude`), separately from Advance Grok's `~/.openmausbot`. Keep that home when
+`~/.claude`), separately from OpenMausBot's `~/.openmausbot`. Keep that home when
 restarting or upgrading. The systemd example below includes `~/.local/bin` in PATH.
 
 ## Pair your first device
@@ -276,7 +277,7 @@ Pairing code   RR8Y-BLR6-H939   works once, until 10:59 · everything
 Link           https://c-7f3a9c.openmausbot.com/pair#code=RR8Y-BLR6-H939
 
   Desktop app   ＋ → Connect to another computer, paste the link
-  Phone         scan with your camera or the Advance Grok app
+  Phone         scan with your camera or the MausBot app
 ```
 
 - **A browser:** open the link. The code is filled in; press **Connect**. That browser is paired for 30 days, renewed on use as above.
@@ -311,7 +312,7 @@ administrator shell, save this as `/etc/systemd/system/openmausbot.service`:
 ```ini
 # /etc/systemd/system/openmausbot.service
 [Unit]
-Description=Advance Grok server
+Description=OpenMausBot server
 After=network-online.target
 
 [Service]
@@ -321,6 +322,7 @@ Environment=HOME=/home/maus
 Environment=PATH=/home/maus/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=/home/maus/.local/bin/openmausbot serve --tunnel
 Restart=always
+RestartPreventExitStatus=78
 RestartSec=5
 
 [Install]
@@ -334,6 +336,17 @@ journalctl -u openmausbot -f            # the server's log, including "tunnel: l
 
 Use `--tailscale` instead of `--tunnel` for path C. A service is not a terminal, so `serve` writes no pairing code into the journal; mint one with `npx openmausbot pair` when you need it. Docker (path B) restarts on its own (`restart: unless-stopped`).
 
+**A start that stops and asks for a choice (exit code 78).** The unit above does not start it again
+(`RestartPreventExitStatus=78`), and neither does the unit the Podman installer writes. Docker Compose has no setting
+that leaves one exit code alone: under `restart: unless-stopped` it starts the container again, waiting longer each
+time (up to a minute). Each of those starts changes nothing and ends with the same line. To answer it on path B:
+
+```sh
+docker compose stop omb
+docker compose run --rm omb openmausbot doctor --data --recover registry-keep-rows   # the choice the log line names
+docker compose up -d
+```
+
 Adjust the account, home, and PATH if yours differ; Node 24 must be available on
 that PATH. The service runs the installed CLI directly, so a restart uses the
 same release without an npm install prompt or an implicit upgrade.
@@ -341,8 +354,8 @@ same release without an npm install prompt or an implicit upgrade.
 ## Update
 
 A self-hosted server follows the **stable** channel: a released version that
-Advance Grok's own Clouds have run for 48 hours first. The image tag `stable` and
-[`stable.json`](https://raw.githubusercontent.com/fgujhrejoanoiu-boop/advance-grok/channels/stable.json)
+MausBot's own Clouds have run for 48 hours first. The image tag `stable` and
+[`stable.json`](https://raw.githubusercontent.com/milind-soni/OpenMausBot/channels/stable.json)
 name it. The tag `latest` follows every change on `main`; it is for trying
 things out, not for a server you rely on. **Check for updates** in the app
 compares your server with the stable version. To hear of every release as soon
@@ -408,7 +421,7 @@ belongs to anyone but you or the folder's owner; your own run of
 `./update.sh` uses links there as before.
 
 **Who can ask.** Only an admin's own signed-in session sees and presses the
-button; members never see it, and Clouds that Advance Grok runs never show it. The
+button; members never see it, and Clouds that MausBot runs never show it. The
 request itself is a file in a folder of the server's user, and until the bots'
 sandbox is on for self-hosted servers, bots run as that user: anything running
 on the server as that user, a bot or a prompt injection included, can leave the
@@ -472,7 +485,7 @@ has no checkout, with its `compose.yaml`, `.env` and `data/` in one folder such
 as `/opt/openmausbot`, runs the same script on that folder:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/fgujhrejoanoiu-boop/advance-grok/main/deploy/update.sh -o update.sh
+curl -fsSL https://raw.githubusercontent.com/milind-soni/OpenMausBot/main/deploy/update.sh -o update.sh
 sudo bash update.sh --dir /opt/openmausbot
 ```
 
@@ -499,7 +512,7 @@ every file's owner and mode either way. The script then:
    changed. The copy from the update before is removed only after this one
    has matched. The server is down from here until step 4; how long depends
    on how much data there is.
-3. Writes the image into `.env` (`OMB_IMAGE=ghcr.io/fgujhrejoanoiu-boop/advance-grok@sha256:…`)
+3. Writes the image into `.env` (`OMB_IMAGE=ghcr.io/milind-soni/openmausbot@sha256:…`)
    and starts it. An install the installer made while Caddy still shared the
    server's network gets the installer's current `compose.yaml` and
    `Caddyfile` here, as a run of the installer would write them (the rollback
@@ -610,7 +623,7 @@ is saved alongside the backup. Update between runs to avoid interrupting work.
 #### Manual update
 
 For a custom unit, apply the same steps by hand. Take the stable version number from
-[`stable.json`](https://raw.githubusercontent.com/fgujhrejoanoiu-boop/advance-grok/channels/stable.json)
+[`stable.json`](https://raw.githubusercontent.com/milind-soni/OpenMausBot/channels/stable.json)
 (`"version"`), and note the one you run now (`openmausbot --version`). From
 the administrator shell, replacing `X.Y.Z`:
 
@@ -711,7 +724,7 @@ data takes its place, with its owner and permissions. An archive without a
 cd /opt/openmausbot && sudo docker compose stop && sudo sh -c 'set -e; tar -tzf backups/backup-20261110T153000Z.tgz data/ >/dev/null; rm -rf data.before-restore; mv data data.before-restore; tar -xzpf backups/backup-20261110T153000Z.tgz data'; sudo docker compose start
 ```
 
-Once Advance Grok runs on the restored data, remove the old copy:
+Once MausBot runs on the restored data, remove the old copy:
 `sudo rm -rf /opt/openmausbot/data.before-restore`. The restore leaves `.env` as
 it is. On a new server, install first with the same `--domain`, then restore.
 
@@ -731,13 +744,13 @@ Read this before putting anything else in front of the server.
 - A request that arrives through a proxy or the tunnel is treated as remote and needs a session, whatever headers it carries. A proxy of your own (nginx, Traefik, Cloudflare Tunnel) must forward the real `Host` and add `X-Forwarded-For` and `X-Forwarded-Proto`, must not buffer the event stream, and must **not** rewrite `Host` to `127.0.0.1`.
 - Pairing is the login. Caddy adds no password: a `basic_auth` block would need variables neither Compose file passes to Caddy, the installer rewrites its `Caddyfile` on every run, and a password at Caddy would also refuse clients that send their own `Authorization` header. For a second wall, use path C or a firewall.
 - The session cookie is marked `Secure`; do not serve this over plain HTTP on the public internet.
-- The one thing a stranger can read is `/.well-known/openmausbot/environment` (the server's id, label, version, capabilities) and `/api/health` (only the app name). Everything else answers "pair this device".
+- The one thing a stranger can read is `/.well-known/openmausbot/environment` (the server's id, its name only if you gave it one, its version and capabilities; never its host name or operating system, which only a signed-in device sees) and `/api/health` (only the app name). Everything else answers "pair this device".
 
 ## Troubleshooting
 
 **`serve --tunnel` says "no account on this machine yet".** Run `npx openmausbot account login` on this machine first; the credentials are per machine.
 
-**The server does not start and says its data "was written by a newer Advance Grok".** An older version was started on data a newer one had already changed, which happens when a version is put back without its data. Nothing was changed. Install the version the message names (or a newer one), or put back the copy of the data from before that update.
+**The server does not start and says its data "was written by a newer OpenMausBot".** An older version was started on data a newer one had already changed, which happens when a version is put back without its data. Nothing was changed. Install the version the message names (or a newer one), or put back the copy of the data from before that update.
 
 **The tunnel stays on "retrying".** The server is running and usable locally; the public hop is not verified yet. Wait a minute (Cloudflare needs a moment on a fresh address), then check `journalctl`/the terminal for the reason. If it never comes up, `npx openmausbot account logout && npx openmausbot account login` issues a fresh address.
 
@@ -751,7 +764,7 @@ Read this before putting anything else in front of the server.
 
 **A bot says the engine is not signed in.** Sign that engine in again on the server.
 
-**What does the server think it is?** `https://<address>/.well-known/openmausbot/environment` is public and shows its id, label, version and capabilities; `npx openmausbot account status` prints the same on the server.
+**What does the server think it is?** `https://<address>/.well-known/openmausbot/environment` is public and shows its id, label, version and capabilities (to anyone not signed in, an unnamed server's label is empty and its operating system is left out); `npx openmausbot account status` prints all of it on the server.
 
 **Something else.** `journalctl -u openmausbot --since -10m` (or `docker compose logs omb --tail 100`) shows the server's startup lines. Paste them with your question in the community channel.
 
@@ -808,7 +821,8 @@ Environment=AGENT_BROWSER_EXECUTABLE_PATH=/opt/openmausbot-browser/chrome-VERSIO
 ```
 
 For a foreground server, export `AGENT_BROWSER_EXECUTABLE_PATH` to that same
-path in the `maus` shell before starting `serve`. After a Chrome update, copy the
+path in the `maus` shell before starting `serve`. Choosing Brave in Settings
+overrides this variable; set `OMB_CHROME_PATH` instead to rule that out. After a Chrome update, copy the
 new version and update both the AppArmor profile and service environment; the
 root-owned copy is not updated by the browser installer. Keep
 `kernel.apparmor_restrict_unprivileged_userns=1`.

@@ -169,10 +169,10 @@ describe("the Sign in card", () => {
     const f = await setup();
     const posted = await f.signIn();
     expect(posted.status).toBe(202);
-    expect(posted.body.text).toBe("A Sign in card for linear is now visible to the person. End this turn and wait; Advance Grok resumes you when they finish.");
+    expect(posted.body.text).toBe("A Sign in card for linear is now visible to the person. End this turn and wait; OpenMausBot resumes you when they finish.");
     expect(posted.card).toMatchObject({
       role: "bot", kind: "connector",
-      text: "Linear's MCP server needs a sign-in. Open this conversation in Advance Grok to sign in.",
+      text: "Linear's MCP server needs a sign-in. Open this conversation in OpenMausBot to sign in.",
       connector: {
         source: "mcp", slug: "linear", label: "Linear", status: "required",
         description: `Kiwi added Linear's MCP server (${new URL(f.url).host}). Sign in so Kiwi can use it.`,
@@ -394,22 +394,22 @@ describe("the Sign in card", () => {
     const refused = await f.authorize(card);
     expect(refused).toMatchObject({ status: 400, body: { code: "no-registration", error: expect.stringContaining("only signs in apps registered with it in advance") } });
     expect(f.current(card).connector).toMatchObject({ status: "failed", error: refused.body.error, resumed: true });
-    expect(f.answers).toEqual([{ messageId: card.id, text: `Advance Grok MCP sign-in for linear: ${refused.body.error as string} Nothing was signed in.` }]);
+    expect(f.answers).toEqual([{ messageId: card.id, text: `OpenMausBot MCP sign-in for linear: ${refused.body.error as string} Nothing was signed in.` }]);
     await f.authorize(card);
     expect(f.answers).toHaveLength(1);
   });
 
-  it("a server that signs in apps only by a client ID metadata document says Advance Grok can't do that yet", async () => {
+  it("a server that signs in apps only by a client ID metadata document says a public https address is needed", async () => {
     const f = await setup();
-    const oauth = await startFakeOAuth({ noRegistration: true, clientIdMetadataDocument: true });
+    const oauth = await startFakeOAuth({ noRegistration: true, clientIdMetadataDocument: true, tokenAuthMethods: ["none"] });
     const mcp = await startFakeHttpMcp({ acceptBearer: oauth.isValid, wwwAuthenticate: oauth.challenge });
     fixtures.push(oauth, mcp);
     f.cfg.mcpServers!.linear = { type: "http", url: mcp.url, headers: {}, enabled: true } as never;
     const { card } = await f.signIn();
     const refused = await f.authorize(card);
-    expect(refused).toMatchObject({ status: 400, body: { code: "no-registration", error: "This server signs in apps by a published app ID (a client ID metadata document), which Advance Grok doesn't support yet." } });
+    expect(refused).toMatchObject({ status: 400, body: { code: "no-registration", error: expect.stringContaining("needs this server to answer at a public https address") } });
     expect(f.current(card).connector).toMatchObject({ status: "failed", error: refused.body.error, resumed: true });
-    expect(f.answers).toEqual([{ messageId: card.id, text: `Advance Grok MCP sign-in for linear: ${refused.body.error as string} Nothing was signed in.` }]);
+    expect(f.answers).toEqual([{ messageId: card.id, text: `OpenMausBot MCP sign-in for linear: ${refused.body.error as string} Nothing was signed in.` }]);
   });
 
   it("a server that registers no apps, refused before the turn parks, still reaches the bot once it parks", async () => {
@@ -426,7 +426,7 @@ describe("the Sign in card", () => {
     expect(f.current(card).connector!.resumed).toBeFalsy();
     const waited = resumableCards({ activePath: (threadId: string) => f.store.messagesFor(threadId) } as never, "main-chat", 0);
     expect(waited.map((entry) => entry.id)).toEqual([card.id]);
-    expect(f.cards.parkedAnswer(f.current(card).connector!)).toBe(`Advance Grok MCP sign-in for linear: ${refused.body.error as string} Nothing was signed in.`);
+    expect(f.cards.parkedAnswer(f.current(card).connector!)).toBe(`OpenMausBot MCP sign-in for linear: ${refused.body.error as string} Nothing was signed in.`);
     expect(f.cards.parkedAnswer({ ...f.current(card).connector!, resumed: true })).toBeNull();
   });
 
