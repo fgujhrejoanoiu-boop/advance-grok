@@ -1,6 +1,6 @@
 import { createManagedDesktopStore, retryDelay, unreadableRecord } from "./managed-desktop.mjs";
 import { CLOUD_MACHINE_CONNECTABLE, cloudUnreachableText, parseCloudCredit, parseCloudLanding, parseCloudOffer, parseCloudPurchase, parseCloudSummary, parseCloudTeams, parseCloudRoom, parseCloudTrial, parseCloudUsage, parsePairingGrant, parsePublicOffer, withoutTrial } from "./cloud-home.mjs";
-import { CLOUD_ID, CLOUD_SWATCHES, cleanCloudListName, ORGANIZATION_BLOCKS, otherOwnClouds, ownCloud, parseCloudList, parseCloudRenewal, parseOrganizations, releaseVersion } from "./cloud-list.mjs";
+import { CLOUD_ID, CLOUD_SWATCHES, cleanCloudListName, ORGANIZATION_BLOCKS, otherOwnClouds, ownCloud, parseAddTrialDays, parseCloudList, parseCloudRenewal, parseOrganizations, releaseVersion } from "./cloud-list.mjs";
 import { anyOperation, OPERATION_REFRESH_MS } from "./cloud-operation.mjs"; import { IDLE_REFRESH_MS, jittered, jitteredBelow, REFRESH_MS, sessionRetryWait } from "./cloud-cadence.mjs";
 import { planTeam, teamPlan } from "./cloud-team-plan.mjs";
 import { cleanCode, cleanEmail, failureKind, parseSignInStart, READ_WAIT_MS, resetOffered, retryAfterSeconds, settledWithin, SIGN_IN_START, SIGN_IN_TRIES, SIGN_IN_VERIFY, signInBlock, signInIdentity, startFailure, verificationWarning, verifyFailure } from "./cloud-signin.mjs";
@@ -16,17 +16,7 @@ export const STAGING_CLOUD_ORIGIN = "https://omb-cloud-staging.fly.dev";
 export function cloudTarget(env = process.env) {
   return env?.OMB_CLOUD_STAGING === "1"
     ? { origin: STAGING_CLOUD_ORIGIN, staging: true, file: "cloud-account-staging.bin", saved: "cloud-accounts-staging.bin", places: "account-places-staging.json", environments: "environments-staging.json", sync: "cloud-sync-staging", look: "cloud-home-look-staging.json" }
-    : { origin: configuredCloudOrigin(env), staging: false, file: "cloud-account.bin", saved: "cloud-accounts.bin", places: "account-places.json", environments: "environments.json", sync: "cloud-sync", look: "cloud-home-look.json" };
-}
-export function configuredCloudOrigin(env = process.env) {
-  const value = env.ADVANCE_GROK_CLOUD_URL?.trim();
-  if (!value) return "";
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" && url.origin === value ? value : "";
-  } catch {
-    return "";
-  }
+    : { origin: CLOUD_ORIGIN, staging: false, file: "cloud-account.bin", saved: "cloud-accounts.bin", places: "account-places.json", environments: "environments.json", sync: "cloud-sync", look: "cloud-home-look.json" };
 }
 const TOKEN = /^omc_[A-Za-z0-9_-]{43}$/;
 const CODE = /^[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$/;
@@ -45,47 +35,33 @@ const CHECKING_AFTER = 2;
 const MAX_ENROLL_SECONDS = 1800;
 const OFFER_MS = 10 * 60_000, OFFER_RETRY_MS = 30_000;
 const CHECKOUT_WATCH_MS = 30 * 60_000, CHECKOUT_KEPT_MS = 24 * 3600_000;
-export const CHECKOUT_SOURCES = Object.freeze(["app_card", "app_howto", "app_menu", "app_settings", "app_routines", "app_pages", "app_whats_new_pro", "app_whats_new_team", "app_onboarding", "update_popup"]);
-export const UPGRADE_SOURCES = Object.freeze(["app_usage", "app_settings", "app_room"]);
+export const CHECKOUT_SOURCES = Object.freeze(["app_card", "app_howto", "app_menu", "app_settings", "app_routines", "app_pages", "app_whats_new_pro", "app_whats_new_team", "app_onboarding", "update_popup", "cloud_popup", "app_missed_runs", "app_team_menu"]);
+export const UPGRADE_SOURCES = Object.freeze(["app_usage", "app_settings", "app_room", "upgrade_card_wait", "upgrade_card_memory", "upgrade_card_cpu", "upgrade_card_hours", "upgrade_card_disk", "upgrade_popup"]);
 const UPGRADE_TIERS = Object.freeze(["starter", "personal", "pro", "max"]);
 const UPGRADE_REFUSALS = Object.freeze(["payment_failed", "not_subscribed", "already_on_plan", "plan_change_unavailable", "confirmation_required", "price_changed", "rate_limited"]);
 const CONFIRMATION = /^[A-Za-z0-9_-]{43}$/;
-/** The cancel sheet's reasons, as the Admin takes them. */
-export const CLOUD_CANCEL_ANSWERS = Object.freeze(["feature", "price", "setup", "broken", "later", "other"]);
-const SURVEY_TEXT_MAX = 2_000, SURVEY_WAIT_MS = 8_000;
-/**
- * The cancel sheet's survey as main sends it: one reason and each box trimmed, at most 2,000 characters. Words without a
- * reason are kept as `other`; null when nothing was said, and for anything that isn't a survey (it is never sent then).
- */
-export function cancelSurvey(input) {
-  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
-  const box = value => typeof value === "string" ? value.trim() : "";
-  const answer = CLOUD_CANCEL_ANSWERS.includes(input.answer) ? input.answer : null, expected = box(input.expected), improve = box(input.improve);
-  if ((input.answer !== undefined && input.answer !== null && !answer) || expected.length > SURVEY_TEXT_MAX || improve.length > SURVEY_TEXT_MAX) return null;
-  if (!answer && !expected && !improve) return null;
-  return { answer: answer ?? "other", ...(expected ? { expected } : {}), ...(improve ? { improve } : {}) };
-}
+export { cancelSurvey } from "./cloud-cancel-survey.mjs";
+import { cancelSurvey } from "./cloud-cancel-survey.mjs";
+const SURVEY_WAIT_MS = 8_000;
 /** Why the Admin won't open another Cloud's checkout now (POST clouds, 409 `addBlocked`; contract v1). */
 export const ADD_BLOCKS = Object.freeze(["cap", "checkout_open", "rate", "signups_closed"]);
 const ADD_INTERVALS = Object.freeze(["month", "year"]);
 const CHECKOUT_ORIGIN = "https://checkout.dodopayments.com", TEST_CHECKOUT_ORIGIN = "https://test.checkout.dodopayments.com";
 /** Only Dodo's own HTTPS checkout origin, with no credentials and no fragment; anything else is never opened. Staging's
  * Admin sells in Dodo's test mode, so its checkouts are only Dodo's test page. */
-export function checkoutDestination(value, { fixture = false, staging = false, checkoutOrigin } = {}) {
+export function checkoutDestination(value, { fixture = false, staging = false } = {}) {
   if (typeof value !== "string" || value.length > 2048) return null;
   let url;
   try { url = new URL(value); } catch { return null; }
-  const allowed = checkoutOrigin === undefined
-    ? (fixture ? [CHECKOUT_ORIGIN, TEST_CHECKOUT_ORIGIN] : staging ? [TEST_CHECKOUT_ORIGIN] : [CHECKOUT_ORIGIN])
-    : [checkoutOrigin];
-  if (url.protocol !== "https:" || !allowed.includes(url.origin) || url.username || url.password || url.hash || value.includes("#")) return null;
+  const allowed = fixture ? [CHECKOUT_ORIGIN, TEST_CHECKOUT_ORIGIN] : staging ? [TEST_CHECKOUT_ORIGIN] : [CHECKOUT_ORIGIN];
+  if (!allowed.includes(url.origin) || url.username || url.password || url.hash || value.includes("#")) return null;
   return url.href;
 }
 // Never accept an address from the renderer.
 export function cloudOrigin(value = CLOUD_ORIGIN, fixture = false) {
   const url = new URL(value);
-  if (value !== url.origin || (![CLOUD_ORIGIN, STAGING_CLOUD_ORIGIN, configuredCloudOrigin()].includes(value) && !(fixture && url.protocol === "http:" && ["127.0.0.1", "[::1]"].includes(url.hostname)))) {
-    throw new Error("Invalid Advance Grok Cloud address.");
+  if (value !== url.origin || (![CLOUD_ORIGIN, STAGING_CLOUD_ORIGIN].includes(value) && !(fixture && url.protocol === "http:" && ["127.0.0.1", "[::1]"].includes(url.hostname)))) {
+    throw new Error("Invalid MausBot Cloud address.");
   }
   return value;
 }
@@ -98,18 +74,24 @@ function planHint(value) {
   if (!value || typeof value !== "object" || typeof value.active !== "boolean") return null;
   return { ...(typeof value.tier === "string" && TIER.test(value.tier) ? { tier: value.tier } : {}), active: value.active };
 }
+/** The Admin's refusal of a code for a copy of MausBot removed from the account or from that Cloud: never asked again. */
+export const INSTALLATION_REMOVED = "installation_removed";
+/** A pairing body for a copy of MausBot: `renewal` (asked with no click) lets the Admin and the Cloud refuse a removed copy. */
+const mausbotCopy = (installation, renewal) => (installation ? { installation, ...(renewal ? { renewal: true } : {}) } : {});
 /** Only the Admin's own JSON "invalid_token" ends a sign-in; a 401/403 page from Cloudflare or a proxy does not. */
 const signInEnded = error => [401, 403].includes(error?.status) && error.code === "invalid_token";
 const sameHint = (left, right) => (left?.tier ?? null) === (right?.tier ?? null) && (left?.active ?? null) === (right?.active ?? null);
 /** Whether the Admin opens another Cloud's checkout for this account now, as its session says (`canAdd` and
- * `addBlocked`, both optional): without its word the answer is yes, and POST clouds says otherwise. */
+ * `addBlocked`, both optional): without its word the answer is yes, and POST clouds says otherwise. `trialDays`: what
+ * adding a team plan's Cloud starts (cloud-list.mjs `parseAddTrialDays`), only when the Admin says. */
 function addOffer(result) {
-  if (result?.canAdd !== false) return { canAdd: true };
-  return { canAdd: false, blocked: ADD_BLOCKS.includes(result.addBlocked) ? result.addBlocked : "cap" };
+  const trialDays = parseAddTrialDays(result?.addTrialDays), said = trialDays ? { trialDays } : {};
+  if (result?.canAdd !== false) return { canAdd: true, ...said };
+  return { canAdd: false, blocked: ADD_BLOCKS.includes(result.addBlocked) ? result.addBlocked : "cap", ...said };
 }
 
 export function createCloudAccountClient({ store, openBrowser, platform, deviceName, appVersion,
-  origin = CLOUD_ORIGIN, fixture = false, checkoutOrigin, fetch: fetcher = globalThis.fetch, now = Date.now, onState = () => {},
+  origin = CLOUD_ORIGIN, fixture = false, fetch: fetcher = globalThis.fetch, now = Date.now, onState = () => {},
   setTimer = setTimeout, clearTimer = clearTimeout, warn = message => console.warn(message), awaitingWake = () => false, t = englishText.t, readWaitMs = READ_WAIT_MS, random = Math.random, attended = () => true }) {
   origin = cloudOrigin(origin, fixture);
   const staging = origin === STAGING_CLOUD_ORIGIN;
@@ -208,7 +190,7 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
       !(input.expiresAt === null || timestamp(input.expiresAt)) || !Number.isSafeInteger(input.version) || input.version < 0) throw new Error("Invalid Cloud entitlement.");
     const plan = input.plan === "free" ? "free" : "pro";
     if (input.status === "active" && (plan !== "pro" || input.expiresAt === null || input.expiresAt <= now())) throw new Error("Invalid active Cloud entitlement.");
-    if (newer && !newerPlans.has(input.plan)) { newerPlans.add(input.plan); warn(`[cloud] Advance Grok Cloud sent plan "${input.plan}", newer than this app; treating it as paid.`); }
+    if (newer && !newerPlans.has(input.plan)) { newerPlans.add(input.plan); warn(`[cloud] MausBot Cloud sent plan "${input.plan}", newer than this app; treating it as paid.`); }
     const tier = typeof input.tier === "string" && TIER.test(input.tier) ? input.tier : newer ? input.plan : undefined;
     return { plan, ...(tier ? { tier } : {}), status: input.status,
       expiresAt: input.expiresAt, version: input.version };
@@ -450,12 +432,12 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
     if (typeof plan !== "string" || !TIER.test(plan) || !CHECKOUT_SOURCES.includes(source)) throw new Error("Invalid Cloud checkout.");
     const current = state();
     if (current.status === "signed-out" && !grant) return { outcome: "signing-in", state: await begin({ plan, source }) };
-    if (current.status !== "connected" || !grant) throw new Error("Sign in to Advance Grok Cloud before choosing a plan.");
+    if (current.status !== "connected" || !grant) throw new Error("Sign in to MausBot Cloud before choosing a plan.");
     const signedIn = grant;
     let destination;
     try {
       const result = await request("checkout", { method: "POST", body: { plan, source }, token: signedIn.token });
-      destination = checkoutDestination(result?.url, { fixture, staging, checkoutOrigin });
+      destination = checkoutDestination(result?.url, { fixture, staging });
       if (result?.cloudContractVersion !== 1 || !destination) return { outcome: "failed", state: state() };
     } catch (error) {
       if (!error?.opaque && error?.status === 409) return { outcome: "conflict", state: await refresh() };
@@ -525,7 +507,7 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
     /** The Cloud this checkout bought was opened, announced or shown ready: the purchase is over (Add a Cloud… says one Cloud for now). */
     checkoutDone() { if (opened && !opened.done) { opened = { ...opened, done: true }; publish(value); } },
     async signInAgain() {
-      if (state().status !== "reauth-required") throw new Error("This computer is still signed in to Advance Grok Cloud.");
+      if (state().status !== "reauth-required") throw new Error("This computer is still signed in to MausBot Cloud.");
       publish({ status: "connecting" });
       const forgotten = await forget({ quiet: true });
       if (forgotten.status === "unavailable") return forgotten;
@@ -646,7 +628,7 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
     async interest(kind) {
       if (kind !== "another_cloud") throw new Error("Invalid Cloud interest.");
       const signedIn = grant;
-      if (!signedIn || state().status !== "connected") throw new Error("Sign in to Advance Grok Cloud first.");
+      if (!signedIn || state().status !== "connected") throw new Error("Sign in to MausBot Cloud first.");
       const result = await request("interest", { method: "POST", body: { kind }, token: signedIn.token });
       if (result?.ok !== true) throw new Error("Invalid Cloud response.");
     },
@@ -694,15 +676,17 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
     },
     /** The code goes to main only, for one navigation, and is not kept. `cloudId`: another Cloud of the person's own
      * that the verified session lists (the Admin answers 404 once it is not theirs any more: `gone`); none is My Cloud,
-     * which an older Admin pairs from the same empty body. The grant must be for that Cloud's own address. */
-    async pairHome(cloudId = null) {
+     * which an older Admin pairs from the same empty body. The grant must be for that Cloud's own address. `installation`: a
+     * copy of MausBot the code is for, which only that copy redeems; `renewal`: asked with no click (mausbotCopy). */
+    async pairHome(cloudId = null, installation = null, { renewal = false } = {}) {
+      const forCopy = mausbotCopy(installation, renewal);
       const current = grant;
       if (cloudId !== null) {
         const cloud = otherOwnCloud(cloudId);
         if (!current || !cloud) throw Object.assign(new Error(t("native.cloud.otherGone")), { gone: true });
         if (!cloud.origin || !["ready", "offline"].includes(cloud.status)) throw new Error(t("native.cloud.otherNotReady", { name: cloud.name }));
         let result;
-        try { result = await request("pairing", { method: "POST", body: { cloudId }, token: current.token }); } catch (error) {
+        try { result = await request("pairing", { method: "POST", body: { cloudId, ...forCopy }, token: current.token }); } catch (error) {
           if (error?.status === 404 && !error.opaque) { void refresh().catch(() => {}); throw Object.assign(new Error(t("native.cloud.otherNoLongerYours", { name: cloud.name })), { gone: true }); }
           if (error?.status === 409) throw new Error(t("native.cloud.otherNotRunning", { name: cloud.name }));
           throw error;
@@ -714,8 +698,8 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
       const target = homeTarget();
       if (!target || !current) throw new Error(t("native.cloud.notReady"));
       let result;
-      try { result = await request("pairing", { method: "POST", body: {}, token: current.token }); } catch (error) {
-        const why = error?.status === 429 ? null : cloudUnreachableText(await refresh().catch(() => state()), target.origin); // the Admin's limit: never asked again here
+      try { result = await request("pairing", { method: "POST", body: forCopy, token: current.token }); } catch (error) {
+        const why = error?.status === 429 || error?.code === INSTALLATION_REMOVED ? null : cloudUnreachableText(await refresh().catch(() => state()), target.origin); // the Admin's limit or refusal: never asked again here
         throw why ? Object.assign(new Error(why), { status: error?.status, opaque: error?.opaque, retryAfter: error?.retryAfter }) : error; }
       const pairing = parsePairingGrant(result, target.origin, now());
       if (!pairing) throw new Error("Invalid Cloud pairing response.");
@@ -748,7 +732,7 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
         const blocked = !error?.opaque && ADD_BLOCKS.includes(error?.blocked) ? error.blocked : null;
         if (blocked === "checkout_open") {
           // Another Cloud's checkout is still open: its page is kept here, as one this app opened, to reopen or copy.
-          const open = checkoutDestination(error.checkoutUrl, { fixture, staging, checkoutOrigin });
+          const open = checkoutDestination(error.checkoutUrl, { fixture, staging });
           const listed = otherOwnClouds(value.clouds).find(cloud => cloud.status === "checkout") ?? null;
           if (open && grant === signedIn) {
             adding = { cloudId: listed?.id ?? null, name: listed?.name ?? cleanName, color: listed ? listed.color : color, tier: listed?.tier ?? tier, startedAt: now(), url: open };
@@ -762,7 +746,7 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
         if ([404, 405, 501].includes(error?.status)) return { outcome: "unsupported" };
         return { outcome: "failed" };
       }
-      const destination = checkoutDestination(result?.checkoutUrl, { fixture, staging, checkoutOrigin });
+      const destination = checkoutDestination(result?.checkoutUrl, { fixture, staging });
       if ((result?.cloudContractVersion !== undefined && result.cloudContractVersion !== 1) || typeof result?.cloudId !== "string" || !CLOUD_ID.test(result.cloudId) || !destination) return { outcome: "failed" };
       if (grant !== signedIn) return { outcome: "failed" };
       await openBrowser(destination);
@@ -846,13 +830,13 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
     addDone() { if (adding && !adding.done) { adding = { ...adding, done: true }; publish(value); } },
     /** A one-time code for a team's Cloud, signed by the Admin with this person's membership: main only, for one
      * navigation. The Admin answers 404 once they are no longer in the team (`gone`), 409 while its Cloud isn't running. */
-    async pairTeam(teamId) {
+    async pairTeam(teamId, installation = null, { renewal = false } = {}) {
       const current = grant, team = value.status === "connected" ? value.teams?.find(entry => entry.id === teamId) ?? null : null;
       if (!current || !team) throw Object.assign(new Error("You're no longer in this team."), { gone: true });
       const origin = team.machine?.origin;
       if (!origin || !CLOUD_MACHINE_CONNECTABLE.includes(team.machine.status)) throw new Error(`${team.name} isn't ready to open yet.`);
       let result;
-      try { result = await request(`teams/${encodeURIComponent(teamId)}/pairing`, { method: "POST", body: {}, token: current.token }); } catch (error) {
+      try { result = await request(`teams/${encodeURIComponent(teamId)}/pairing`, { method: "POST", body: mausbotCopy(installation, renewal), token: current.token }); } catch (error) {
         if (error?.status === 404 && !error.opaque) { void refresh().catch(() => {}); throw Object.assign(new Error(`You're no longer in ${team.name}.`), { gone: true }); }
         if (error?.status === 409) throw new Error(`${team.name} isn't running right now.`);
         throw error;
@@ -866,7 +850,7 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
      * `installation`: this computer, which the Admin lets take it only if it is the one the Cloud's things come home to. */
     async exportHome({ installation } = {}) {
       const current = grant;
-      if (!current) throw new Error("Sign in to Advance Grok Cloud first.");
+      if (!current) throw new Error("Sign in to MausBot Cloud first.");
       let result;
       try { result = await request("export", { method: "POST", body: installation ? { installation } : {}, token: current.token }); } catch (error) {
         if (error?.status === 409) return { notHeld: true };
@@ -919,14 +903,14 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
      * when there is no sign-in, the Admin says the plan is not active (402) or
      * it does not offer X research (404). Never kept on disk. The relay must
      * be on the Cloud's own origin: the token goes nowhere else. */
-    async xResearchAccess() {
+    async xResearchAccess(meeting = false) {
       const current = grant; if (quiet) throw new Error("Another account is taking over."); if (!current) return null; // never the account before's sign-in
       let result;
-      try { result = await request("services/x", { method: "POST", body: {}, token: current.token }); }
+      try { result = await request(meeting ? "services/meeting" : "services/x", { method: "POST", body: {}, token: current.token }); }
       catch (error) { if (error?.status === 402 || error?.status === 404) return null; throw error; }
       let relay = null;
       try { relay = typeof result?.url === "string" ? new URL(result.url) : null; } catch { relay = null; }
-      if (result?.cloudContractVersion !== 1 || !relay || relay.origin !== origin || typeof result.token !== "string" || !/^omb_xd_[A-Za-z0-9_-]{43}$/.test(result.token)) {
+      if (result?.cloudContractVersion !== 1 || !relay || relay.origin !== origin || typeof result.token !== "string" || !(meeting ? /^omb_md_[A-Za-z0-9_-]{43}$/ : /^omb_xd_[A-Za-z0-9_-]{43}$/).test(result.token)) {
         throw new Error("Invalid Cloud X research response.");
       }
       return { url: result.url, token: result.token };
@@ -949,12 +933,12 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
     /** The account's answer to the product-updates question (GET /api/cloud/desktop/updates-consent), as the Admin sends it. */
     async updatesConsent() {
       const current = grant;
-      if (!current || state().status !== "connected") throw new Error("Sign in to Advance Grok Cloud first.");
+      if (!current || state().status !== "connected") throw new Error("Sign in to MausBot Cloud first.");
       return request("updates-consent", { token: current.token, signal: AbortSignal.timeout(10_000) });
     },
     async recordUpdatesConsent(status, textVersion) {
       const current = grant;
-      if (!current || state().status !== "connected") throw new Error("Sign in to Advance Grok Cloud first.");
+      if (!current || state().status !== "connected") throw new Error("Sign in to MausBot Cloud first.");
       const result = await request("updates-consent", { method: "POST", body: { status, textVersion }, token: current.token, signal: AbortSignal.timeout(10_000) });
       if (result?.cloudContractVersion !== 1 || result.consent?.status !== status) throw new Error("Invalid Cloud consent response.");
     },

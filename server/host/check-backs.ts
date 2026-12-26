@@ -46,6 +46,7 @@ export type CheckBackRecord = z.infer<typeof recordSchema>;
 
 export interface NewCheckBack {
   botId: string; threadId: string; note: string; condition?: string; dueAt: number; zone: string; origin: WorkOrigin; ownerLine?: string;
+  lends?: boolean;
 }
 export type CreateResult = { ok: true; record: CheckBackRecord } | { ok: false; error: string };
 
@@ -53,13 +54,16 @@ export interface CheckBackDeps {
   file?: string;
   dataDir: string;
   now?: () => number;
-  /** False once the bot or the conversation is gone, or the person who owns a private chat left. */
+  /** False once the bot or the conversation is gone, or the person a private chat is of left or may no longer use the bot. */
   alive(botId: string, threadId: string): boolean;
   busy(botId: string, threadId: string): boolean;
   /** Writes or rewrites the record's line; returns the line's message id. */
   line(record: CheckBackRecord, line: CheckBackLine, messageId: string | undefined): string | undefined;
   /** Asks for the turn; rejects when the server refused to start it. */
   start(record: CheckBackRecord, prompt: string): Promise<void>;
+  /** Someone other than the server's own person may sign in now. Security: a check-back joins the chat it was set in,
+   * so while a guest could write there it neither keeps nor uses the lent computer: read when set and again at start. */
+  guests?(): boolean;
   /** The refusal is the bot being paused or held: it waits for the bot, however long, without using up its tries. */
   paused?(error: unknown): boolean;
   log?(text: string): void;
@@ -67,7 +71,7 @@ export interface CheckBackDeps {
 
 export function checkBackPrompt(record: CheckBackRecord, startAt: number): string {
   const late = startAt - record.dueAt > LATE_MS
-    ? ` It was due at ${new Date(record.dueAt).toISOString()}; this computer was asleep or Advance Grok was not running, so it runs now, once, late.`
+    ? ` It was due at ${new Date(record.dueAt).toISOString()}; this computer was asleep or MausBot was not running, so it runs now, once, late.`
     : "";
   const condition = record.condition ? ` Only if this holds: ${record.condition}. If it does not, end with one short line saying nothing was needed.` : "";
   return `[Check back: at ${new Date(record.createdAt).toISOString()} you set this to come back now (${wallClockLabel(record.dueAt, record.zone)}, ${record.zone}). What to check: ${record.note}${condition}${late} Check it now and carry on the work here; tell the person what you found in a sentence or two. Use check_back again only if it still needs a later look.]`;
@@ -152,10 +156,16 @@ export function createCheckBacks(deps: CheckBackDeps) {
     return null;
   }
 
+  function unlentWhileGuests(record: CheckBackRecord): CheckBackRecord {
+    if (!(record.origin as { lends?: true }).lends || !deps.guests?.()) return record;
+    const { lends: _lends, ...origin } = record.origin as WorkOrigin & { lends?: true };
+    return { ...record, origin: origin as WorkOrigin };
+  }
+
   async function startOne(record: CheckBackRecord, at: number): Promise<void> {
     commit(() => { record.startingAt = at; });
     try {
-      await deps.start(record, checkBackPrompt(record, at));
+      await deps.start(unlentWhileGuests(record), checkBackPrompt(record, at));
     } catch (error) {
       const tries = (record.tries ?? 0) + (deps.paused?.(error) ? 0 : 1);
       const why = error instanceof Error ? error.message : String(error);
@@ -195,7 +205,7 @@ export function createCheckBacks(deps: CheckBackDeps) {
       const record: CheckBackRecord = {
         id: randomUUID(), botId: input.botId, threadId: input.threadId, note: input.note.slice(0, NOTE_MAX),
         ...(input.condition ? { condition: input.condition.slice(0, CONDITION_MAX) } : {}),
-        dueAt: input.dueAt, createdAt: at, zone: input.zone, origin: origin as WorkOrigin, ...(input.ownerLine ? { ownerLine: input.ownerLine } : {}),
+        dueAt: input.dueAt, createdAt: at, zone: input.zone, origin: (input.lends && !deps.guests?.() && origin.kind === "user" && origin.person ? { ...origin, lends: true } : origin) as WorkOrigin, ...(input.ownerLine ? { ownerLine: input.ownerLine } : {}),
       };
       commit(() => { records.push(record); });
       drawLine(record, lineOf(record, "pending"));
@@ -208,6 +218,14 @@ export function createCheckBacks(deps: CheckBackDeps) {
     list(botId: string, threadId: string): CheckBackRecord[] {
       return live().filter((record) => record.botId === botId && record.threadId === threadId && record.startingAt === undefined)
         .sort((a, b) => a.dueAt - b.dueAt).map((record) => ({ ...record }));
+    },
+    /** Pending ones in all of the bot's conversations. */
+    forBot(botId: string): CheckBackRecord[] {
+      return live().filter((record) => record.botId === botId && record.startingAt === undefined).map((record) => ({ ...record }));
+    },
+    /** The bot's conversations with one pending. */
+    threads(botId: string): string[] {
+      return live().filter((record) => record.botId === botId && record.startingAt === undefined).map((record) => record.threadId);
     },
     get(checkBackId: string): CheckBackRecord | null {
       const found = records.find((record) => record.id === checkBackId);
@@ -228,7 +246,7 @@ export function createCheckBacks(deps: CheckBackDeps) {
       if (!recovered) {
         recovered = true;
         const cut = records.filter((record) => record.startingAt !== undefined);
-        for (const record of cut) close(record, lineOf(record, "failed", { why: "Advance Grok stopped while it was starting this; it was not started again." }));
+        for (const record of cut) close(record, lineOf(record, "failed", { why: "MausBot stopped while it was starting this; it was not started again." }));
       }
       if (timer) return;
       timer = startDueTimer({

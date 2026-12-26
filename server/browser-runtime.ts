@@ -1,6 +1,6 @@
 import { killCliTree, spawnCli } from "./procs.ts";
 import { scrubHeldSecrets } from "../shared/redact.ts";
-import { DEFAULT_BROWSER_RESULT_BUDGET, describePageChange, OBSERVE_PAGE_SCRIPT, parsePageState, aroundBrowserRefusal, scrubBrowserResult, shapeBrowserToolResult, slimBrowserToolList, stripHarnessOwnedArguments, verifiedBrowserNavigation, type PageState } from "./browser-tool-shape.ts";
+import { daemonSocketTimeout, pageAddress, DEFAULT_BROWSER_RESULT_BUDGET, describePageChange, OBSERVE_PAGE_SCRIPT, parsePageState, aroundBrowserRefusal, scrubBrowserResult, shapeBrowserToolResult, slimBrowserToolList, stripHarnessOwnedArguments, verifiedBrowserNavigation, type PageState } from "./browser-tool-shape.ts";
 import { BrowserLanes } from "./browser-lane.ts";
 import { PageSizes, type PageSize } from "./browser-page-size.ts";
 import { SECRET_ON_PAGE, SecretHolds, type SecretHold } from "./browser-secret-hold.ts";
@@ -64,7 +64,7 @@ const PAGE_ACTIONS: ReadonlySet<string> = new Set([
 ]);
 const MAX_REQUEST_BYTES = 1_048_576;
 const MAX_RESPONSE_BYTES = 16_777_216;
-const HANDSHAKE_TIMEOUT_MS = 1_000;
+const HANDSHAKE_TIMEOUT_MS = 10_000;
 const HOST_ENV = ["HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PATH", "Path", "TMPDIR", "TMP", "TEMP", "SystemRoot", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "LANG", "LC_ALL", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR"];
 
 /** One env for MCP, viewer and cleanup so they share HOME/socket paths: OS plumbing, never provider credentials. */
@@ -203,6 +203,7 @@ class BrowserClient {
       this.pending.delete(message.id!);
       clearTimeout(pending.timer);
       if (message.error) pending.reject(new Error(message.error.message || "Browser request failed."));
+      else if (daemonSocketTimeout(message.result)) pending.reject(new TransportError("Browser daemon connection timed out."));
       else if (Object.hasOwn(message, "result")) pending.resolve(message.result);
       else pending.reject(new TransportError("Browser response has no result."));
       this.armIdle();
@@ -425,11 +426,11 @@ export class BrowserRuntime {
   /** Runs in the browser's lane, so no capture or read happens while a secret is typed. */
   async withSecretInput<T extends { ok: boolean; text: string; host?: string; filled?: string[]; held?: SecretHold }>(session: string, spec: Pick<BrowserSpawnSpec, "command" | "env">, fn: () => Promise<T>, ctx?: StepContext): Promise<T> {
     const outcome = await this.lanes.run(session, async () => {
-      const value = await this.withAgentAction(session, async () => {
+      const value = await this.withAgentAction(session, () => this.holds.typing(session, async () => {
         const filled = await fn();
         if (filled.held) this.holds.hold(session, filled.held);
         return filled;
-      });
+      }));
       const step = await this.steps?.signIn({ session, spec, ctx }, value).catch(() => null);
       return step ? { ...value, text: `${value.text} Recorded as step ${step}.` } : value;
     }, this.options.laneWaitMs);
@@ -439,11 +440,11 @@ export class BrowserRuntime {
 
   /** agent-browser runs one command at a time, and a frame behind a stuck action stays queued past its own timeout (0.37.0:
    * 27 frames during a 120 s stuck click kept it busy two more minutes), so frames are skipped while an action runs. */
-  async previewFrame<T>(session: string, capture: () => Promise<T>): Promise<T> {
+  async previewFrame<T>(session: string, capture: () => Promise<T>, audience?: "room"): Promise<T> {
     if (this.gate(session).agents > 0 || this.lanes.held(session)) throw new Error("The browser is busy with an agent action.");
     const phases: Partial<BrowserTiming> = {};
     return this.timed(session, "preview_frame", phases, () => this.agentAction(session, async () => {
-      const frame = (this.steps?.recentFrame(session) as T | null | undefined) ?? await capture();
+      const frame = audience === "room" ? await this.holds.roomFrame(session, capture) : (this.steps?.recentFrame(session) as T | null | undefined) ?? await capture();
       const png = (frame as { png?: unknown } | null)?.png;
       if (typeof png === "string") phases.chars = png.length;
       return frame;
@@ -537,7 +538,7 @@ export class BrowserRuntime {
       const callTool = (name: string, toolArgs: unknown, timeoutMs: number) => remote ? remote.tool(name, (toolArgs && typeof toolArgs === "object" ? toolArgs : {}) as Record<string, unknown>, timeoutMs) : entry.client.rpc("tools/call", { name, arguments: toolArgs }, timeoutMs);
       try {
         const pageUrl = () => callTool("agent_browser_get_url", {}, Math.max(1, Math.min(followUpMs(), 5_000)))
-          .then((result) => firstText(result).trim(), (error: unknown) => { if (error instanceof TransportError) throw error; return ""; });
+          .then(pageAddress, (error: unknown) => { if (error instanceof TransportError) throw error; return ""; });
         if (toolName === "agent_browser_eval" && await this.holds.refuses(session, pageUrl)) return { isError: true, content: [{ type: "text", text: SECRET_ON_PAGE }] };
         // Launch and session parameters OMB owns never reach the engine from a call.
         const request = method === "tools/call" ? this.pageSizes.callArguments(session, stripHarnessOwnedArguments(params)) : params;
@@ -713,9 +714,11 @@ export class BrowserRuntime {
       await client?.ready;
       const result = remote ? await remote.tool("agent_browser_get_url", {}, this.options.recoveryCheckMs) : await client!.rpc("tools/call", { name: "agent_browser_get_url", arguments: {} }, this.options.recoveryCheckMs);
       if (gate.closing || !gate.uncertain || gate.lostCall === null) return null;
+      const url = pageAddress(result);
+      if (!url) return null;
       gate.uncertain = false;
       gate.lostCall = null;
-      return firstText(result).trim().slice(0, 500);
+      return url.slice(0, 500);
     } catch {
       return null;
     } finally {
@@ -984,12 +987,6 @@ function recoveredResult(call: string, url: string): { content: Array<{ type: "t
 function toolNameOf(params: unknown): string | undefined {
   const name = (params as { name?: unknown } | null)?.name;
   return typeof name === "string" ? name : undefined;
-}
-
-function firstText(result: unknown): string {
-  const content = (result as { content?: unknown } | null)?.content;
-  const part = Array.isArray(content) ? content.find((item) => typeof (item as { text?: unknown } | null)?.text === "string") : undefined;
-  return part ? (part as { text: string }).text : "";
 }
 
 function withOmbTools(result: unknown): unknown {

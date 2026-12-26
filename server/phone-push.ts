@@ -1,9 +1,10 @@
 // Closed-app phone alerts. A paired phone registers its APNs or FCM device token here; when an approval, a question, a
 // sign-in request or a finished reply would reach a phone that holds no live event stream, this asks the push relay in
 // the hosted control plane to wake it, with the installation credential this server already has; a Cloud home, which has
-// none, asks its Admin to relay instead (phone-push-admin.ts). The push is content-free: kind, a title from names alone,
-// opaque ids. On unless `features.phonePush: false` (or OMB_PHONE_PUSH=0). Nothing leaves this server until a paired phone
-// registers: with no registered phone there is no relay call, no timer and no connection.
+// none, asks its Admin to relay instead (phone-push-admin.ts). The push is content-free: kind, a title from names alone
+// or from the line the person wrote for that routine, opaque ids. On unless `features.phonePush: false` (or
+// OMB_PHONE_PUSH=0). Nothing leaves this server until a paired phone registers: with no registered phone there is no
+// relay call, no timer and no connection.
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
@@ -21,6 +22,7 @@ import {
   PUSH_KINDS,
   PUSH_MUTED_BOTS_MAX,
   PUSH_NAME_MAX,
+  PUSH_REGISTRATION_KINDS,
   PUSH_RELAY_ERRORS,
   PUSH_TITLE_MAX,
   isPushKind,
@@ -30,11 +32,13 @@ import {
   type PhonePushNotification,
   type PhonePushRegistration,
   type PhonePushState,
+  type PhoneRing,
   type PublicPushDevice,
   type PushKind,
 } from "../shared/phone-push.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { cloudHomePushAccess, cloudHomePushRequest, type CloudHomePushAccess } from "./phone-push-admin.ts";
+import { routinePushLine } from "./routine-push-line.ts";
 import { conversationLanguage, serverLine, type ServerLineKey } from "./server-lines.ts";
 
 export const PHONE_PUSH_FILE = "push-devices.json";
@@ -82,12 +86,12 @@ export function phonePushEnabled(cfg: { features?: { phonePush?: boolean } }, en
   return cfg.features?.phonePush !== false;
 }
 
-const kindsSchema = z.array(z.enum(PUSH_KINDS)).max(PUSH_KINDS.length);
+const kindsSchema = z.array(z.enum(PUSH_REGISTRATION_KINDS)).max(PUSH_REGISTRATION_KINDS.length);
 const botChannelsSchema = z.array(z.string().regex(PUSH_ID)).max(PUSH_BOT_CHANNELS_MAX);
 const mutedBotsSchema = z.array(z.string().regex(PUSH_ID)).max(PUSH_MUTED_BOTS_MAX);
 
 export const registrationSchema = z.discriminatedUnion("platform", [
-  z.object({ platform: z.literal("apns"), token: z.string().trim().toLowerCase().regex(APNS_TOKEN), environment: z.enum(["production", "sandbox"]).default("production"), pairing: z.string().regex(PAIRING_TAG).optional(), kinds: kindsSchema.optional(), mutedBots: mutedBotsSchema.optional(), routineReports: z.boolean().optional() }).strict(),
+  z.object({ platform: z.literal("apns"), token: z.string().trim().toLowerCase().regex(APNS_TOKEN), environment: z.enum(["production", "sandbox"]).default("production"), pairing: z.string().regex(PAIRING_TAG).optional(), kinds: kindsSchema.optional(), mutedBots: mutedBotsSchema.optional(), routineReports: z.boolean().optional(), ringToken: z.string().trim().toLowerCase().regex(APNS_TOKEN).optional() }).strict(),
   z.object({ platform: z.literal("fcm"), token: z.string().trim().regex(FCM_TOKEN), environment: z.literal("production").optional(), pairing: z.string().regex(PAIRING_TAG).optional(), kinds: kindsSchema.optional(), botChannels: botChannelsSchema.optional(), mutedBots: mutedBotsSchema.optional(), routineReports: z.boolean().optional() }).strict(),
 ]);
 
@@ -101,6 +105,8 @@ const storedDevice = z.object({
   botChannels: botChannelsSchema.optional(),
   mutedBots: mutedBotsSchema.optional(),
   routineReports: z.literal(false).optional(),
+  /** iPhone: the PushKit VoIP token, kept only while `call` is in `kinds` (Let bots call me). */
+  ringToken: z.string().regex(APNS_TOKEN).optional(),
   createdAt: z.number(),
   updatedAt: z.number(),
 }).refine((device) => validPushToken(device.platform, device.token));
@@ -140,6 +146,7 @@ export interface PushableNotification {
   threadId: string;
   groupId?: string;
   routine?: true;
+  pushLine?: string;
 }
 
 interface Job {
@@ -166,9 +173,9 @@ function clip(value: string, max: number): string {
 
 function pushableOf(value: unknown): PushableNotification | null {
   if (!value || typeof value !== "object") return null;
-  const { kind, botId, botName, threadId, groupId, routine } = value as Record<string, unknown>;
+  const { kind, botId, botName, threadId, groupId, routine, pushLine } = value as Record<string, unknown>;
   if (typeof kind !== "string" || typeof botId !== "string" || typeof botName !== "string" || typeof threadId !== "string") return null;
-  return { kind, botId, botName, threadId, ...(typeof groupId === "string" ? { groupId } : {}), ...(routine === true ? { routine: true } : {}) };
+  return { kind, botId, botName, threadId, ...(typeof groupId === "string" ? { groupId } : {}), ...(routine === true ? { routine: true } : {}), ...(typeof pushLine === "string" ? { pushLine } : {}) };
 }
 
 function silenced(device: StoredDevice, job: { push: { botId: string }; routine?: true }): boolean {
@@ -176,16 +183,19 @@ function silenced(device: StoredDevice, job: { push: { botId: string }; routine?
 }
 
 /** The push for one notification, or null when it is not a kind a closed app is woken for or an id is not one the
- * relay takes. Reads the kind, the ids and the names; the title is the server's own line for that kind, from names. */
+ * relay takes. Reads the kind, the ids and the names; the title is the server's own line for that kind, from names,
+ * or the bot's name and the line the person wrote on the routine. */
 export function phonePushNotification(notification: PushableNotification, room?: { id: string; name: string }): PhonePushNotification | null {
   if (!isPushKind(notification.kind) || !PUSH_ID.test(notification.botId) || !PUSH_ID.test(notification.threadId)) return null;
   const botName = clip(notification.botName, PUSH_NAME_MAX) || "Advance Grok";
   const roomName = room && PUSH_ID.test(room.id) ? clip(room.name, PUSH_NAME_MAX) : "";
   const language = conversationLanguage(notification.threadId);
-  // The lock screen shows the title: the bot's name only, never the room's, which the app shows once it is open.
+  // The lock screen shows the title: the bot's name, then the line the person wrote for this routine or the usual words.
+  // Never the room's name, which the app shows once it is open.
+  const line = notification.kind === "done" ? routinePushLine(notification.pushLine) : undefined;
   return {
     kind: notification.kind,
-    title: clip(serverLine(language, TITLES[notification.kind], { who: botName }), PUSH_TITLE_MAX),
+    title: clip(line ? `${botName}: ${line}` : serverLine(language, TITLES[notification.kind], { who: botName }), PUSH_TITLE_MAX),
     botId: notification.botId,
     botName,
     threadId: notification.threadId,
@@ -251,7 +261,35 @@ export class PhonePush {
   private publicDevice(key: string): PublicPushDevice | null {
     const device = this.devices.find((candidate) => candidate.key === key);
     if (!device) return null;
-    return { platform: device.platform, environment: device.environment, ...(device.pairing ? { pairing: device.pairing } : {}), kinds: [...device.kinds], ...(device.platform === "fcm" ? { botChannels: [...(device.botChannels ?? [])] } : {}), mutedBots: [...(device.mutedBots ?? [])], routineReports: device.routineReports !== false, updatedAt: device.updatedAt };
+    return { platform: device.platform, environment: device.environment, ...(device.pairing ? { pairing: device.pairing } : {}), kinds: [...device.kinds], ...(device.platform === "fcm" ? { botChannels: [...(device.botChannels ?? [])] } : {}), mutedBots: [...(device.mutedBots ?? [])], routineReports: device.routineReports !== false, ring: this.canRing(device), updatedAt: device.updatedAt };
+  }
+
+  /** Whether a bot can ring this phone now: it listed `call`, an iPhone gave its VoIP token, and the relay is the control
+   * plane itself (a Cloud home's Admin has no ring route). */
+  private canRing(device: StoredDevice): boolean {
+    return device.kinds.includes("call") && (device.platform === "fcm" || Boolean(device.ringToken)) && this.status() === "on" && this.viaInstallation();
+  }
+
+  /** The phones a bot can ring now, the one whose registration changed last first. */
+  ringable(): string[] {
+    return this.devices.filter((device) => this.canRing(device)).sort((a, b) => b.updatedAt - a.updatedAt).map((device) => device.key);
+  }
+
+  /** Rings the phone behind `key` through the relay, under its hourly cap as an ask; true when the relay took it. */
+  async sendRing(key: string, ring: Omit<PhoneRing, "pairing">): Promise<boolean> {
+    const device = this.devices.find((candidate) => candidate.key === key);
+    if (!device || !this.canRing(device) || !this.roomFor(key, "ask", this.now())) return false;
+    const token = device.platform === "apns" ? device.ringToken! : device.token;
+    const body = { v: PHONE_PUSH_WIRE_VERSION, token, platform: device.platform, ring: { ...ring, ...(device.pairing ? { pairing: device.pairing } : {}) } };
+    let answer = await this.relay(PHONE_PUSH_RELAY_PATHS.ring, body);
+    if (answer?.status === 404 && answer.code === PUSH_RELAY_ERRORS.unknownDevice) {
+      const registered = await this.relay(PHONE_PUSH_RELAY_PATHS.register, device.platform === "apns" ? this.ringRegisterBody(device) : this.registerBody(device));
+      if (registered && registered.status < 300) answer = await this.relay(PHONE_PUSH_RELAY_PATHS.ring, body);
+    }
+    if (answer?.status === 429) this.throttle(key, answer.retryAfterMs);
+    if (!answer || answer.status >= 300) return false;
+    this.noteSent(key, this.now());
+    return true;
   }
 
   /** The device token a phone registered, for the Live Activity and ongoing-notification pushes that share its relay. */
@@ -327,6 +365,8 @@ export class PhonePush {
       ...(input.platform === "fcm" && input.botChannels?.length ? { botChannels: [...new Set(input.botChannels)] } : {}),
       ...(input.mutedBots?.length ? { mutedBots: [...new Set(input.mutedBots)] } : {}),
       ...(input.routineReports === false ? { routineReports: false as const } : {}),
+      // A ring token only beside `call`: a phone that said no is never sent a VoIP push it would have to show.
+      ...(input.platform === "apns" && input.ringToken && input.kinds?.includes("call") ? { ringToken: input.ringToken } : {}),
       createdAt: previous?.createdAt ?? now,
       updatedAt: now,
     };
@@ -334,8 +374,10 @@ export class PhonePush {
     this.persist();
     for (const [slot, job] of this.outbox) if (job.key === key && silenced(next, job)) this.outbox.delete(slot);
     if (previous && previous.token !== next.token) this.dropFromRelay(previous);
+    if (previous?.ringToken && previous.ringToken !== next.ringToken) await this.dropRingFromRelay(previous);
     if (this.status() !== "on") return { ...this.answer(key), relay: "off" };
     const answer = await this.relay(PHONE_PUSH_RELAY_PATHS.register, this.registerBody(next));
+    if (next.ringToken && this.viaInstallation()) await this.relay(PHONE_PUSH_RELAY_PATHS.register, this.ringRegisterBody(next));
     // A Cloud home's Admin that refused makes the answer `off`, so the phone says so and registers again at its next sync.
     return { ...this.answer(key), relay: answer && answer.status < 300 ? "registered" : "pending" };
   }
@@ -348,6 +390,7 @@ export class PhonePush {
     this.persist();
     for (const [slot, job] of this.outbox) if (job.key === key) this.outbox.delete(slot);
     await this.dropFromRelay(device);
+    await this.dropRingFromRelay(device);
     return true;
   }
 
@@ -359,6 +402,15 @@ export class PhonePush {
   private async dropFromRelay(device: StoredDevice): Promise<void> {
     if (this.devices.some((other) => other.token === device.token)) return;
     await this.relay(PHONE_PUSH_RELAY_PATHS.unregister, { v: PHONE_PUSH_WIRE_VERSION, platform: device.platform, token: device.token });
+  }
+
+  private async dropRingFromRelay(device: StoredDevice): Promise<void> {
+    if (!device.ringToken || this.devices.some((other) => other.ringToken === device.ringToken)) return;
+    await this.relay(PHONE_PUSH_RELAY_PATHS.unregister, { v: PHONE_PUSH_WIRE_VERSION, platform: "apns", token: device.ringToken });
+  }
+
+  private ringRegisterBody(device: StoredDevice) {
+    return { v: PHONE_PUSH_WIRE_VERSION, platform: "apns", purpose: "call", token: device.ringToken, environment: device.environment };
   }
 
   private registerBody(device: StoredDevice) {

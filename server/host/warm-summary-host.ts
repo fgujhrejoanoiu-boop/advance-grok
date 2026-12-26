@@ -14,8 +14,7 @@ import type { EngineCompactResult, IdleCompactResult } from "../contracts.ts";
 import { isContextMessage, type HandedState } from "../delta-context.ts";
 import { sinceFreshStart } from "../fresh-start.ts";
 import { backgroundTextSlots, type JobSlots } from "../job-slots.ts";
-import { wakeHoldOf } from "../routine-due.ts";
-import type { Routine, RoutineRun } from "../routines.ts";
+import type { RoutineManager } from "../routines.ts";
 import { serverLine } from "../server-lines.ts";
 import type { Message, Store } from "../store.ts";
 import type { WaitRecord } from "../waits.ts";
@@ -33,7 +32,7 @@ export const NATIVE_AHEAD_MARGIN = 27_000;
 export const COMPACTION_STARTED_LINE = "context compaction started (auto)";
 /** Kept word for word after a summary: the person's last two messages and everything since. */
 export const KEPT_EXCHANGES = 2;
-/** Advance Grok's fold runs while idle once a conversation is this close to where the next turn would fold it. */
+/** OpenMausBot's fold runs while idle once a conversation is this close to where the next turn would fold it. */
 export const HARNESS_IDLE_FRACTION = 0.85;
 /** While the person has a conversation in front of them, its engine process is kept this long past their last activity. */
 export const PRESENCE_HOLD_MS = 10 * 60_000;
@@ -66,7 +65,7 @@ export interface WarmSummaryHostDeps {
     compactSession?(threadId: string, options: { botId?: string; session: string; model?: string | null; selectionNow?: EngineCompactCheck["selectionNow"]; signal?: AbortSignal }): Promise<EngineCompactResult> } } | null | undefined;
   /** Off with `context.autoCompact: false` or OMB_WARM_SUMMARY=0. */
   enabled(): boolean;
-  /** Where the engine summarizes by itself, in tokens (Claude Code's --autocompact); undefined when Advance Grok set none. */
+  /** Where the engine summarizes by itself, in tokens (Claude Code's --autocompact); undefined when OpenMausBot set none. */
   nativeCompactAt(target: WarmSummaryTarget): number | undefined;
   /** A turn is running or being set up in this conversation, or the bot is busy elsewhere. */
   busy(botId: string, threadId: string): boolean;
@@ -75,8 +74,8 @@ export interface WarmSummaryHostDeps {
   queued(botId: string, threadId: string): boolean;
   coordinator: { activeDirect(threadId: string): boolean; awaitingTeammateThreads(): Set<string> };
   waits(): { all(): WaitRecord[] } | null;
-  routines(): { listRoutines(): Routine[]; listRuns(): RoutineRun[] } | null;
-  /** Advance Grok's fold, now: true when it wrote a summary, false when the conversation does not need one yet. */
+  routines(): Pick<RoutineManager, "holdsSummary"> | null;
+  /** OpenMausBot's fold, now: true when it wrote a summary, false when the conversation does not need one yet. */
   fold(target: WarmSummaryTarget, signal: AbortSignal): Promise<boolean>;
   /** The summary call's usage, booked like a keep-warm ping. */
   book(target: WarmSummaryTarget, result: Extract<IdleCompactResult, { ok: true }>): void;
@@ -115,6 +114,7 @@ export function keptAfterSummary(messages: readonly Message[], session: string, 
     session,
     ...(before?.config !== undefined ? { config: before.config } : {}),
     ...(before?.effort !== undefined ? { effort: before.effort } : {}),
+    ...(before?.model !== undefined ? { model: before.model } : {}),
     ...(through !== undefined ? { through } : {}),
     ids: [],
   };
@@ -191,8 +191,7 @@ export function createWarmSummaryHost(deps: WarmSummaryHostDeps) {
       if (deps.waits()?.all().some((w) => w.botId === botId && w.threadId === threadId && w.followUp !== undefined && w.ending?.status === "fired")) {
         return { reason: "a wait has fired and will carry on here", retry: false };
       }
-      const routines = deps.routines();
-      if (routines && wakeHoldOf(routines.listRoutines().filter((r) => r.botId === botId), routines.listRuns().filter((r) => r.botId === botId), now(), WARM_SUMMARY_RETRY_MS).hold) {
+      if (deps.routines()?.holdsSummary(botId, now(), WARM_SUMMARY_RETRY_MS)) {
         return { reason: "a routine of this bot is about to run", retry: true };
       }
       return null;
@@ -245,5 +244,3 @@ export function createWarmSummaryHost(deps: WarmSummaryHostDeps) {
     },
   };
 }
-
-export type WarmSummaryHost = ReturnType<typeof createWarmSummaryHost>;

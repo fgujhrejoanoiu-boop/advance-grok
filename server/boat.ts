@@ -4,20 +4,12 @@
 // state change and the dedicated IP across archive/resume, so never persist either.
 import { createHash } from "node:crypto";
 
-import { DATA_DIR, type AppConfig } from "./config.ts";
-import { loadEnvironmentId } from "./environment.ts";
+import { DATA_DIR, type AppConfig } from "./config.ts"; import { loadEnvironmentId } from "./environment.ts";
 import { boatCredential, boatProviderApi, type ServiceCredential } from "./included-services.ts";
 import { relayBody } from "./boat-relay.ts"; import { boatCall, boatSignInWords } from "./boat-call.ts"; import { BOAT_SIGN_IN_MARK } from "../shared/boat-sign-in.ts"; import { COMMAND_WALL, runToEnd, type CommandOutcome } from "./boat-command.ts";
-import { boatHealth, DEAD_COMPUTER, unansweredStatus } from "./boat-health.ts";
-import { CLOUD_COMPUTER_NO_ANSWER } from "../shared/cloud-computer-recovery.ts";
-import { cloudLimitFromBody, type CloudLimit } from "../shared/place-view.ts";
-import {
-  blockedUntilBoatFinishes,
-  boatDeletionOperation,
-  deletionBlockedError,
-  keptForNewerSnapshots,
-  type BoatDeletionOperation,
-} from "./boat-deletion.ts";
+import { boatHealth, DEAD_COMPUTER, unansweredStatus } from "./boat-health.ts"; import { noteDeadline, waitForReady } from "./boat-wake.ts";
+import { CLOUD_COMPUTER_NO_ANSWER } from "../shared/cloud-computer-recovery.ts"; import { cloudLimitFromBody, type CloudLimit } from "../shared/place-view.ts";
+import { blockedUntilBoatFinishes, boatDeletionOperation, deletionBlockedError, keptForNewerSnapshots, type BoatDeletionOperation } from "./boat-deletion.ts";
 import {
   adoptResolvedBoat,
   beginBoatCreate,
@@ -60,24 +52,8 @@ export function isolatedRemoteCommand(command: string): string {
   ].join(" ");
 }
 
-const READY = new Set(["idle", "ready", "running"]);
-export const SLEEPING_BOAT_STATES = new Set(["archived", "archiving"]);
-/** Never usable again: `cancelled` is a create that got no machine; its GET answers 404 next. */
-const TERMINAL = new Set(["error", "cancelled"]);
-const DEFAULT_BOAT_TTL_SECONDS = 8 * 60 * 60;
-const TRIAL_BOAT_TTL_SECONDS = 2 * 60 * 60;
-const BOAT_CREATE_IN_PROGRESS_RETRY_DELAYS_MS = [250, 750, 1_500] as const;
-const BOAT_DELETE_OPERATION_POLL_DELAYS_MS = [0, 100, 250, 500, 1_000, 2_000] as const;
-const BOAT_INVENTORY_PAGE_SIZE = 200;
-// Bounded: a broken or adversarial cursor must not hold Settings open.
-const MAX_BOAT_INVENTORY_PAGES = 10;
-const LEGACY_MANAGED_BOAT_NAME = /^ogb-[a-z0-9]{1,8}-[a-f0-9]{6}$/;
-const SCOPED_MANAGED_BOAT_NAME = /^ogb-[a-f0-9]{12}-[a-z0-9]{1,8}-[a-f0-9]{6}$/; /** Set aside (boat-set-aside.ts): this installation's, no bot's. */ export const SET_ASIDE_BOAT_NAME = /^ogb-[a-f0-9]{12}-[a-z0-9]{1,8}-[a-f0-9]{6}-set-aside-\d{4}-\d{2}-\d{2}$/;
-const BOAT_ID = /^bx_[23456789abcdefghjkmnpqrstuvwxyz]{8}$/;
-/** Sandbox.state in v1, plus Advance Grok's own `removing` for a sandbox whose deletion is under way. */
-const BOAT_STATES = new Set([
-  "init", "provisioning", "provisioned", "cloning", "ready", "idle", "running", "archiving", "archived", "error", "cancelled", "removing",
-]);
+import { READY, SLEEPING_BOAT_STATES, TERMINAL, DEFAULT_BOAT_TTL_SECONDS, TRIAL_BOAT_TTL_SECONDS, BOAT_CREATE_IN_PROGRESS_RETRY_DELAYS_MS, BOAT_DELETE_OPERATION_POLL_DELAYS_MS, BOAT_INVENTORY_PAGE_SIZE, MAX_BOAT_INVENTORY_PAGES, LEGACY_MANAGED_BOAT_NAME, SCOPED_MANAGED_BOAT_NAME, SET_ASIDE_BOAT_NAME, BOAT_ID, BOAT_STATES } from "./boat-constants.ts";
+export { SLEEPING_BOAT_STATES, SET_ASIDE_BOAT_NAME } from "./boat-constants.ts";
 // Names carry a hash of the local environment id, so another installation on the same account never claims these computers.
 let scopedBoatPrefixCache: string | null = null;
 
@@ -106,6 +82,7 @@ export interface ManagedBoatInventoryInstance {
   ownerName: string | null;
   orphaned: boolean;
   inUse: boolean;
+  asideFor?: { botId: string; name: string }; // a computer set aside from this bot (boat-set-aside.ts), the bot still here: no bot's, but the person can take it back
 }
 
 export interface ManagedBoatInventory {
@@ -374,37 +351,9 @@ async function mintDesktopUrl(cfg: AppConfig, boxId: string, { vncBudgetMs = 60_
   return body?.desktopUrl ?? null;
 }
 
-async function waitReady(cfg: AppConfig, boxId: string, budgetMs = 90_000) {
-  assertBoatNotDeleting(boxId);
-  const deadline = Date.now() + budgetMs;
-  const untilDeadline = () => AbortSignal.timeout(Math.max(1, deadline - Date.now()));
-  const outOfTime = (error: unknown) => error instanceof Error && error.name === "TimeoutError";
-  let resumeFailure: Error | null = null;
-  try {
-    while (Date.now() < deadline) {
-      assertBoatNotDeleting(boxId);
-      const { body } = await boatJson(cfg, `/sandboxes/${boxId}`, { signal: untilDeadline() });
-      const state = body?.sandbox?.state;
-      if (READY.has(state)) return body.sandbox;
-      if (TERMINAL.has(state)) return null;
-      // Boat: an archiving sandbox resumes only after its snapshot lands; a 5xx is retried next poll; 409 races a wake under way.
-      if (state === "archived") {
-        const resumed = await boatJson(cfg, `/sandboxes/${boxId}/resume`, { method: "POST", signal: untilDeadline() });
-        if (resumed.ok) resumeFailure = null;
-        else if (resumed.status !== 409) {
-          const refusal = boatRefusal(resumed.status, "waking the cloud computer", resumed.body, usesIncludedBoat(cfg));
-          if (resumed.status < 500) throw refusal;
-          resumeFailure = refusal;
-        }
-      }
-      await new Promise((r) => setTimeout(r, Math.min(2500, Math.max(0, deadline - Date.now()))));
-    }
-  } catch (error) {
-    if (!outOfTime(error)) throw error;
-  }
-  if (resumeFailure) throw resumeFailure;
-  return null;
-}
+/** Reads the computer until it is ready, waking it as needed; what a wait that ended otherwise saw is kept (boat-wake.ts). */
+const waitReady = (cfg: AppConfig, boxId: string, budgetMs = 90_000, signal?: AbortSignal) => waitForReady({ read: (path, init) => boatJson(cfg, path, init), fence: () => assertBoatNotDeleting(boxId),
+  refusal: (status, body) => boatRefusal(status, "waking the cloud computer", body, usesIncludedBoat(cfg)), ...(signal ? { signal } : {}) }, boxId, budgetMs);
 
 const boatIdCache = new Map<string, string>();
 /** The bot's computer the provider reports in `error`: its machine is gone and it never runs again, but until it is
@@ -507,7 +456,7 @@ export async function listManagedBoats(
     try {
       recoveries = boatCreateRecoverySnapshot();
     } catch {
-      return invalidInventory("Advance Grok could not safely read its cloud computer recovery records");
+      return invalidInventory("OpenMausBot could not safely read its cloud computer recovery records");
     }
     for (const recovery of recoveries) {
       if (!recovery.resolved || !recovery.boxId) continue;
@@ -521,7 +470,7 @@ export async function listManagedBoats(
       if (matchingRows.length === 1) {
         const listedName = typeof matchingRows[0]?.name === "string" ? matchingRows[0].name : "";
         if (listedName !== namedOwner.currentName && listedName !== namedOwner.legacyName) {
-          return invalidInventory("A remembered cloud computer no longer has its Advance Grok owner name — repair it in boat.dev before continuing");
+          return invalidInventory("A remembered cloud computer no longer has its OpenMausBot owner name — repair it in boat.dev before continuing");
         }
         continue;
       }
@@ -539,7 +488,7 @@ export async function listManagedBoats(
         inspected.identity.name !== namedOwner.currentName
         && inspected.identity.name !== namedOwner.legacyName
       ) {
-        return invalidInventory("A remembered cloud computer no longer has its Advance Grok owner name — repair it in boat.dev before continuing");
+        return invalidInventory("A remembered cloud computer no longer has its OpenMausBot owner name — repair it in boat.dev before continuing");
       }
       const directCandidate = {
         id: inspected.identity.boxId,
@@ -553,7 +502,7 @@ export async function listManagedBoats(
     try {
       deletions = boatDeletionSnapshot();
     } catch {
-      return invalidInventory("Advance Grok could not safely read its cloud computer deletion records");
+      return invalidInventory("OpenMausBot could not safely read its cloud computer deletion records");
     }
     for (const deletion of deletions) {
       let state: BoatDeletionReconciliation;
@@ -653,10 +602,11 @@ export async function listManagedBoats(
       try {
         adoptResolvedBoat(owner.botId, boxId);
       } catch {
-        return invalidInventory("Advance Grok could not safely remember this legacy cloud computer's owner — repair it in boat.dev before continuing");
+        return invalidInventory("OpenMausBot could not safely remember this legacy cloud computer's owner — repair it in boat.dev before continuing");
       }
     }
     seenBoatIds.add(boxId);
+    const asideFor = SET_ASIDE_BOAT_NAME.test(name) ? ownerByCurrentName.get(name.replace(/-set-aside-[\d-]+$/, "")) : undefined;
     instances.push({
       boxId,
       name,
@@ -665,6 +615,7 @@ export async function listManagedBoats(
       ownerName: owner?.name ?? null,
       orphaned: owner === null,
       inUse: owner?.inUse ?? false,
+      ...(asideFor ? { asideFor: { botId: asideFor.botId, name: asideFor.name } } : {}),
     });
   }
   instances.sort((a, b) => {
@@ -743,7 +694,7 @@ const QUIESCE_BROWSER = [
   'for i in 1 2 3 4 5 6 7 8; do if ! pgrep -x chrome >/dev/null 2>&1 && ! pgrep -x google-chrome >/dev/null 2>&1 && ! pgrep -x chromium >/dev/null 2>&1 && ! pgrep -x chromium-browser >/dev/null 2>&1; then break; fi; sleep 0.25; done',
 ].join("; ");
 
-async function stopBoat(cfg: AppConfig, boxId: string, browserSandbox = false): Promise<void> { // The Cloud's browser sandbox closes its Chromes itself before a stop (its pre-stop hook): no shell command goes to it.
+export async function stopBoat(cfg: AppConfig, boxId: string, browserSandbox = false): Promise<void> { // The Cloud's browser sandbox closes its Chromes itself before a stop (its pre-stop hook): no shell command goes to it.
   assertBoatNotDeleting(boxId);
   if (!browserSandbox) await runCommand(cfg, boxId, QUIESCE_BROWSER, { timeoutMs: 5_000 }).catch(() => null);
   const stopped = await boatJson(cfg, `/sandboxes/${boxId}/stop`, { method: "POST" });
@@ -838,7 +789,7 @@ export async function findBoat(cfg: AppConfig, botId: string) {
     } catch {
     }
     const directBoat = direct?.body?.sandbox;
-    if (direct?.ok && directBoat?.id === cachedId && !TERMINAL.has(directBoat.state)) return directBoat;
+    if (direct?.ok && directBoat?.id === cachedId && !TERMINAL.has(directBoat.state)) return noteDeadline(directBoat);
     if (direct?.ok && directBoat?.id !== cachedId) {
       throw Object.assign(new Error("boat.dev returned an invalid cloud computer identity"), { status: 503 });
     }
@@ -866,15 +817,15 @@ export async function findBoat(cfg: AppConfig, botId: string) {
     if (found.name === legacyName) adoptResolvedBoat(botId, found.id);
     boatIdCache.set(botId, found.id);
   }
-  return found;
+  return noteDeadline(found);
 }
 
-export async function readyBoat(cfg: AppConfig, botId: string, budgetMs = 60_000) {
+export async function readyBoat(cfg: AppConfig, botId: string, budgetMs = 60_000, signal?: AbortSignal) {
   cfg = snapshotBoatConfig(cfg);
   const boat = await findBoat(cfg, botId);
   if (!boat) return null;
   if (READY.has(boat.state)) return boat;
-  return waitReady(cfg, boat.id, budgetMs);
+  return waitReady(cfg, boat.id, budgetMs, signal);
 }
 
 export const boatAccount = (cfg: AppConfig): ServiceCredential | null => boatCredential(cfg.box?.signIn ? BOAT_SIGN_IN_MARK : cfg.box?.token);
@@ -910,7 +861,7 @@ export async function verifyToken(token: string): Promise<{ ok: true } | { ok: f
 }
 
 const INCLUDED_BOAT_UNAVAILABLE = "The cloud computers included with your Cloud plan aren't available right now. Try again later.";
-const boatServiceName = (included: boolean) => included ? "Advance Grok Cloud's computer service" : "boat.dev";
+const boatServiceName = (included: boolean) => included ? "MausBot Cloud's computer service" : "boat.dev";
 
 export function boatErrorMessage(status: number, what: string, body?: any, included = false): string {
   const theirs = typeof body?.message === "string" ? body.message.trim() : "";
@@ -1131,6 +1082,11 @@ export async function joinBoat(cfg: AppConfig, botId: string) {
   if (!ready) throw new Error("the cloud computer did not wake in time — try again");
   // Archive/resume keeps disk but not processes; the sandbox restarts its own driver daemon.
   boatHealth.personUsed(boat.id); return { joinUrl: await mintDesktopUrl(cfg, boat.id), state: ready.state ?? null };
+}
+
+/** A computer no bot owns (one set aside), woken and opened for the person: null when it did not wake within `budgetMs`. */
+export async function openBoatDesktop(cfg: AppConfig, boxId: string, budgetMs = 90_000) {
+  cfg = snapshotBoatConfig(cfg); const ready = await waitReady(cfg, boxId, budgetMs); return ready ? { joinUrl: await mintDesktopUrl(cfg, boxId), state: ready.state ?? null } : null;
 }
 
 /** The only join path allowed while a bot turn is active: no lifecycle or guest-process change. */

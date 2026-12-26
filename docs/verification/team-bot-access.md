@@ -2,7 +2,8 @@
 
 A Team Cloud bot is shared like a document: what everyone in the team gets (No access, Can view, Can chat or Can edit)
 and a level for each person added. Admins and the bot's owner always edit. The contract is in
-[team-cloud.md](../team-cloud.md#who-can-use-a-bot).
+[team-cloud.md](../team-cloud.md#who-can-use-a-bot). The Share dialog, Bot access and pictures here are those of Advanced mode
+and of a team with the team layout off; [the team layout](team-layout.md) has the Share sheet.
 
 ## Driving it
 
@@ -21,8 +22,9 @@ pnpm exec vitest run server/cloud-team-bot-access.e2e.test.ts server/bot-access.
   stopping its room. Bob gets 403 on every write and nothing behind it changes; Cara chats and keeps her own routine;
   Dan changes instructions, apps and sharing but not the approval level, folder, computer, department, Chief, peers or
   visibility; Eve gets 404. A message another app relays (the guarded route's `onBehalfOf`) goes through only for
-  someone who can chat. Bob's live stream gets his new level with no sharing in it, then ends when he is removed; the
-  owner always edits, keeps editing after handing the bot on, and each person's own Advance Grok stays theirs. Bots made
+  someone who can chat. Bob's live stream gets his new level with no sharing in it, then ends when he is removed. A
+  sharing change ends only the streams of the people it concerns, in each of their windows; the rest get the next event; the
+  owner always edits, keeps editing after handing the bot on, and each person's own MausBot stays theirs. Bots made
   before levels keep exactly what their visibility gave. Asking to chat: someone who can't see the bot gets 404 and its
   owner 409; Bob's ask puts one card in Dan's inbox (the owner's, not an admin's), asking again adds none, Bob can't
   answer it, Not now leaves him at Can view, a new ask and Allow give him Can chat, a conversation of his own and a
@@ -33,7 +35,7 @@ pnpm exec vitest run server/cloud-team-bot-access.e2e.test.ts server/bot-access.
 - `server/host/access-requests.test.ts`: the admins decide when the owner is gone, one admin's Allow settles every
   copy, the owner alone decides while on the team, Not now gives nothing.
 - `src/components/bot-access/AccessOverview.dom.test.ts`: Settings → Bot access lists each team bot (no one's own
-  Advance Grok) with its owner, a plain summary and a stack of faces (+N past four); a row opens the Share dialog; the search
+  MausBot) with its owner, a plain summary and a stack of faces (+N past four); a row opens the Share dialog; the search
   takes a bot's name or owner; By person lists each User, and opening one gives their bots at the same level menus, with
   Remove only for their own access; the empty states; "Ask Cara to chat" asks and says so, "Ask an admin to chat" when
   nobody on the team owns the bot. `src/components/settings/settings-index.test.ts` and
@@ -136,7 +138,5 @@ first test and through the real move in `server/team-move.e2e.test.ts`.
 
 - No real Admin, phone, Slack worker or model was involved: the Admin's pairing is signed by the fixture, a relayed
   message is the guarded route called on loopback, and the engine is the synthetic CLI.
-- A routine a member wrote keeps its schedule when their level drops; its runs are the bot's (team-cloud.md "What a bot
-  keeps per bot").
 - A reply to a line in a person's inbox goes back to the bot that asked even if they can only view it: the bot asked
   them.

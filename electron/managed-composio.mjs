@@ -1,7 +1,18 @@
 const TOKEN = /^[0-9a-f]{64}$/;
 
-/** Advance Grok's connected-apps service (cloudflare/composio-broker): the packaged desktop app and a Cloud home use it. */
-export const DEFAULT_MANAGED_COMPOSIO_BROKER_URL = "";
+/** OpenMausBot's connected-apps service (cloudflare/composio-broker): the packaged desktop app and a Cloud home use it. */
+export const DEFAULT_MANAGED_COMPOSIO_BROKER_URL = "https://mcp.mausbot.com";
+/** Where the same Worker and database answered before mcp.mausbot.com, and still answer for desktops released then. */
+const EARLIER_MANAGED_COMPOSIO_BROKER_URLS = ["https://openmausbot-composio.milindsoni201.workers.dev"];
+
+/** Security: a token goes only to the service that issued it; the service's own addresses are one service. */
+export function sameManagedComposioBroker(issuedBy, current) {
+  const issued = normalizeManagedComposioBrokerUrl(issuedBy);
+  const now = normalizeManagedComposioBrokerUrl(current);
+  if (!issued || !now) return false;
+  const service = (url) => (EARLIER_MANAGED_COMPOSIO_BROKER_URLS.includes(url) ? DEFAULT_MANAGED_COMPOSIO_BROKER_URL : url);
+  return service(issued) === service(now);
+}
 
 /** OMB_COMPOSIO_BROKER=off: nothing reaches the managed service, whatever else is set. */
 export function managedComposioBrokerOff(environment = process.env) {
@@ -14,10 +25,10 @@ export function ownComposioKey(credentials, environment = process.env) {
 }
 
 /** An explicit URL wins; otherwise the default, only for a shipped build, so development and tests never register. */
-export function managedComposioBrokerUrl(configured) {
+export function managedComposioBrokerUrl(configured, shipped) {
   if (managedComposioBrokerOff()) return "";
   const explicit = typeof configured === "string" ? configured.trim() : "";
-  return normalizeManagedComposioBrokerUrl(explicit);
+  return normalizeManagedComposioBrokerUrl(explicit || (shipped ? DEFAULT_MANAGED_COMPOSIO_BROKER_URL : ""));
 }
 
 export function normalizeManagedComposioBrokerUrl(value) {
@@ -73,7 +84,7 @@ export async function ensureManagedComposioCredentials({
   if (TOKEN.test(credentials.composioBrokerToken ?? "")) {
     try {
       const check = await fetchImpl(`${url}/v1/me`, {
-        headers: { authorization: `Bearer ${credentials.composioBrokerToken}` },
+        headers: { authorization: `Bearer ${credentials.composioBrokerToken}`, connection: "close" },
         redirect: "error",
         signal: timeoutSignal(existingCredentialTimeoutMs),
       });
@@ -89,7 +100,7 @@ export async function ensureManagedComposioCredentials({
   try {
     const response = await fetchImpl(`${url}/v1/installations`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", connection: "close" },
       body: "{}",
       redirect: "error",
       signal: timeoutSignal(registrationTimeoutMs),
